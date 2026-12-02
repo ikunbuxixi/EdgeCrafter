@@ -29,9 +29,9 @@ __all__ = ['CocoDetection']
 @register()
 class CocoDetection(torchvision.datasets.CocoDetection, DetDataset):
     __inject__ = ['transforms', ]
-    __share__ = ['remap_mscoco_category']
+    __share__ = ['remap_mscoco_category', 'hierarchy_file']
 
-    def __init__(self, img_folder, ann_file, transforms, return_masks=False, remap_mscoco_category=False):
+    def __init__(self, img_folder, ann_file, transforms, return_masks=False, remap_mscoco_category=False, hierarchy_file=None):
         super(CocoDetection, self).__init__(img_folder, ann_file)
         self._transforms = transforms
         self.prepare = ConvertCocoPolysToMask(return_masks)
@@ -39,6 +39,11 @@ class CocoDetection(torchvision.datasets.CocoDetection, DetDataset):
         self.ann_file = ann_file
         self.return_masks = return_masks
         self.remap_mscoco_category = remap_mscoco_category
+        self.hierarchy_file = hierarchy_file
+        self.hierarchy = None
+        if hierarchy_file:
+            from ...edgecrafter.hierarchy import Hierarchy
+            self.hierarchy = Hierarchy.from_file(hierarchy_file)
 
     def __getitem__(self, idx):
         img, target = self.load_item(idx)
@@ -64,6 +69,17 @@ class CocoDetection(torchvision.datasets.CocoDetection, DetDataset):
 
         if 'masks' in target:
             target['masks'] = convert_to_tv_tensor(target['masks'], key='masks')
+
+        if self.hierarchy is not None and 'labels' in target:
+            names = self.category2name
+            remapped = []
+            for lab in target['labels'].tolist():
+                if self.remap_mscoco_category:
+                    cat_id = mscoco_label2category[int(lab)]
+                else:
+                    cat_id = int(lab)
+                remapped.append(self.hierarchy.species_index_from_annotation(cat_id, names.get(cat_id)))
+            target['labels'] = torch.tensor(remapped, dtype=torch.int64)
 
         return image, target
 

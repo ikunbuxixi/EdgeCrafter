@@ -29,6 +29,10 @@ class Result:
     score: float
     box: np.ndarray
     mask: np.ndarray = None
+    family_label: int = None
+    family_score: float = None
+    species_name: str = None
+    family_name: str = None
 
 
 COCO_COLORS = [
@@ -118,7 +122,13 @@ def draw_to_numpy(image: Image.Image, results: list[Result], alpha: float = 0.5)
         y2 = min(im_np.shape[0] - 1, y2)
 
         cv2.rectangle(im_np, (x1, y1), (x2, y2), color_rgb, box_thickness)
-        text = f"{mscoco_label2name_remap80.get(res.label, str(res.label))} {res.score:.2f}"
+        species = res.species_name or mscoco_label2name_remap80.get(res.label, str(res.label))
+        if res.family_name or res.family_label is not None:
+            family = res.family_name or str(res.family_label)
+            fam_s = f"{res.family_score:.2f}" if res.family_score is not None else "-"
+            text = f"{family} {fam_s} / {species} {res.score:.2f}"
+        else:
+            text = f"{species} {res.score:.2f}"
         (tw, th), baseline = cv2.getTextSize(text, font, font_scale, text_thickness)
 
         text_x = x1
@@ -149,12 +159,14 @@ def draw(image: Image.Image, results: list[Result], alpha: float = 0.4):
 
 
 class ECInferencer:
-    def __init__(self, model, task, device, size, thresh):
+    def __init__(self, model, task, device, size, thresh, species_names=None, family_names=None):
         self.model = model
         self.task = task
         self.device = device
         self.size = size
         self.thresh = thresh
+        self.species_names = species_names or {}
+        self.family_names = family_names or {}
         self.transforms = self._build_transforms()
 
     def _build_transforms(self):
@@ -172,19 +184,32 @@ class ECInferencer:
         orig_sizes = torch.tensor([[image.size[0], image.size[1]]], device=self.device)
         tensor = self.transforms(image).unsqueeze(0).to(self.device)
         outputs = self.model(tensor, orig_sizes)
+        family_labels = family_scores = None
 
         if self.task == "segmentation":
-            labels, boxes, scores, masks = outputs
+            if len(outputs) == 6:
+                labels, boxes, scores, family_labels, family_scores, masks = outputs
+            else:
+                labels, boxes, scores, masks = outputs
         elif self.task == "detection":
-            labels, boxes, scores = outputs
+            if len(outputs) >= 5:
+                labels, boxes, scores, family_labels, family_scores = outputs[:5]
+            else:
+                labels, boxes, scores = outputs
             masks = None
         else:
             raise ValueError(f"Unsupported task: {self.task}")
 
-        keep = scores[0] > self.thresh
+        # Keep the box if either the species or the family score is high.
+        keep_scores = scores[0]
+        if family_scores is not None:
+            keep_scores = torch.maximum(keep_scores, family_scores[0])
+        keep = keep_scores > self.thresh
         lbls = labels[0][keep]
         bxs = boxes[0][keep]
         scs = scores[0][keep]
+        fam_lbls = family_labels[0][keep] if family_labels is not None else None
+        fam_scs = family_scores[0][keep] if family_scores is not None else None
 
         results = []
         if masks is not None:
@@ -200,21 +225,31 @@ class ECInferencer:
             msks = msks[keep]
 
             for j in range(len(lbls)):
+                fl = int(fam_lbls[j].item()) if fam_lbls is not None else None
                 results.append(
                     Result(
                         label=int(lbls[j].item()),
                         score=float(scs[j].item()),
                         box=bxs[j].cpu().numpy(),
                         mask=msks[j].cpu().numpy(),
+                        family_label=fl,
+                        family_score=float(fam_scs[j].item()) if fam_scs is not None else None,
+                        species_name=self.species_names.get(int(lbls[j].item())),
+                        family_name=self.family_names.get(fl) if fl is not None else None,
                     )
                 )
         else:
             for j in range(len(lbls)):
+                fl = int(fam_lbls[j].item()) if fam_lbls is not None else None
                 results.append(
                     Result(
                         label=int(lbls[j].item()),
                         score=float(scs[j].item()),
                         box=bxs[j].cpu().numpy(),
+                        family_label=fl,
+                        family_score=float(fam_scs[j].item()) if fam_scs is not None else None,
+                        species_name=self.species_names.get(int(lbls[j].item())),
+                        family_name=self.family_names.get(fl) if fl is not None else None,
                     )
                 )
         return results
@@ -342,6 +377,16 @@ def process_video(inferencer: ECInferencer, path: Path, num_workers: int = 4):
     print(f"Saved video result to {output_path}")
 
 
+def _hierarchy_names(yaml_cfg):
+    hier_file = yaml_cfg.get("hierarchy_file")
+    if not hier_file:
+        return {}, {}
+    from engine.edgecrafter.hierarchy import Hierarchy
+    hier = Hierarchy.from_file(hier_file)
+    return ({i: n for i, n in enumerate(hier.species)},
+            {i: n for i, n in enumerate(hier.families)})
+
+
 def build_model(config_path: str, resume_path: str, device: torch.device):
     cfg = YAMLConfig(config_path, resume=resume_path)
     cfg.yaml_cfg["ViTAdapter"]["skip_load_backbone"] = True
@@ -363,12 +408,13 @@ def build_model(config_path: str, resume_path: str, device: torch.device):
     model = Model().to(device)
     model.eval()
 
-    return model, cfg.yaml_cfg["eval_spatial_size"], cfg.yaml_cfg["task"]
+    species_names, family_names = _hierarchy_names(cfg.yaml_cfg)
+    return model, cfg.yaml_cfg["eval_spatial_size"], cfg.yaml_cfg["task"], species_names, family_names
 
 
 def main(args):
     device = torch.device(args.device)
-    model, img_size, task = build_model(args.config, args.resume, device)
+    model, img_size, task, species_names, family_names = build_model(args.config, args.resume, device)
 
     inferencer = ECInferencer(
         model=model,
@@ -376,6 +422,8 @@ def main(args):
         device=device,
         size=img_size,
         thresh=args.thresh,
+        species_names=species_names,
+        family_names=family_names,
     )
 
     input_path = Path(args.input)

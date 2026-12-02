@@ -174,7 +174,13 @@ For commercial licensing inquiries, please [Contact Us](https://www.intellindust
 
 We thank the authors of the following open-source projects that made this work possible: [RT-DETR](https://github.com/lyuwenyu/RT-DETR), [D-FINE](https://github.com/Peterande/D-FINE), [DEIM](https://github.com/Intellindust-AI-Lab/DEIM), [lightly-train](https://github.com/lightly-ai/lightly-train), [DETRPose](https://github.com/SebastianJanampa/DETRPose), [RF-DETR](https://github.com/roboflow/rf-detr), [DINOv3](https://github.com/facebookresearch/dinov3)
 
---- 
+---
+
+## Hierarchical Detection (Species + Family)
+
+This fork adds hierarchical detection on official ECDet: each box outputs a coarse family label and a fine species label. The official single-label path is unchanged when the hierarchy is not enabled. See [HIERARCHICAL.md](./HIERARCHICAL.md) (Chinese) for usage.
+
+---
 
 ## 📚 Citation
 

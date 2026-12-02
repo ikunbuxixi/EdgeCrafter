@@ -49,6 +49,7 @@ class HungarianMatcher(nn.Module):
         self.cost_class = weight_dict["cost_class"]
         self.cost_bbox = weight_dict["cost_bbox"]
         self.cost_giou = weight_dict["cost_giou"]
+        self.cost_coarse = weight_dict.get("cost_coarse", 0)
 
         self.use_focal_loss = use_focal_loss
         self.alpha = alpha
@@ -117,6 +118,25 @@ class HungarianMatcher(nn.Module):
         else:
             cost_class = -out_prob[:, tgt_ids]
 
+        cost_coarse = None
+        if self.cost_coarse and "pred_coarse_logits" in outputs and targets and "family_labels" in targets[0]:
+            if self.use_focal_loss:
+                out_coarse = F.sigmoid(outputs["pred_coarse_logits"].flatten(0, 1))
+            else:
+                out_coarse = outputs["pred_coarse_logits"].flatten(0, 1).softmax(-1)
+            tgt_family = torch.cat([v["family_labels"] for v in targets])
+            if self.use_focal_loss:
+                out_c = out_coarse[:, tgt_family]
+                neg_cost_coarse = (
+                    (1 - self.alpha) * (out_c**self.gamma) * (-(1 - out_c + 1e-8).log())
+                )
+                pos_cost_coarse = (
+                    self.alpha * ((1 - out_c) ** self.gamma) * (-(out_c + 1e-8).log())
+                )
+                cost_coarse = pos_cost_coarse - neg_cost_coarse
+            else:
+                cost_coarse = -out_coarse[:, tgt_family]
+
         # Compute the L1 cost between boxes
         cost_bbox = torch.cdist(out_bbox, tgt_bbox, p=1)
 
@@ -152,6 +172,8 @@ class HungarianMatcher(nn.Module):
             
         # Final cost matrix 3 * self.cost_bbox + 2 * self.cost_class + self.cost_giou
         C = self.cost_bbox * cost_bbox + self.cost_class * cost_class + self.cost_giou * cost_giou
+        if cost_coarse is not None:
+            C = C + self.cost_coarse * cost_coarse
         if masks_present:
             C = C + self.cost_mask_ce * cost_mask_ce + self.cost_mask_dice * cost_mask_dice
         C = C.view(bs, num_queries, -1).cpu()

@@ -337,16 +337,19 @@ class TransformerDecoder(nn.Module):
                 reg_scale,
                 attn_mask=None,
                 memory_mask=None,
-                dn_meta=None):
+                dn_meta=None,
+                coarse_score_head=None):
         output = target
         output_detach = pred_corners_undetach = 0
         value = self.value_op(memory, None, None, memory_mask, spatial_shapes)
 
         dec_out_bboxes = []
         dec_out_logits = []
+        dec_out_coarse_logits = []
         dec_out_pred_corners = []
         dec_out_refs = []
         dec_out_hs = []
+        pre_coarse_scores = None
         if not hasattr(self, 'project'):
             project = weighting_function(self.reg_max, up, reg_scale)
         else:
@@ -370,6 +373,8 @@ class TransformerDecoder(nn.Module):
                 # Initial bounding box predictions with inverse sigmoid refinement
                 pre_bboxes = F.sigmoid(pre_bbox_head(output) + inverse_sigmoid(ref_points_detach))
                 pre_scores = score_head[0](output)
+                if coarse_score_head is not None:
+                    pre_coarse_scores = coarse_score_head[0](output)
                 ref_points_initial = pre_bboxes.detach()
 
             # Refine bounding box corners using FDR, integrating previous layer's corrections
@@ -381,6 +386,8 @@ class TransformerDecoder(nn.Module):
                 # Lqe does not affect the performance here.
                 scores = self.lqe_layers[i](scores, pred_corners)
                 dec_out_logits.append(scores)
+                if coarse_score_head is not None:
+                    dec_out_coarse_logits.append(coarse_score_head[i](output))
                 dec_out_bboxes.append(inter_ref_bbox)
                 dec_out_pred_corners.append(pred_corners)
                 dec_out_refs.append(ref_points_initial)
@@ -399,17 +406,19 @@ class TransformerDecoder(nn.Module):
                 query_features=dec_out_hs,           # list[Tensor], [N,B,Nq,C]
             )
 
+            coarse = torch.stack(dec_out_coarse_logits) if dec_out_coarse_logits else None
             return torch.stack(dec_out_bboxes), torch.stack(dec_out_logits), \
                 torch.stack(dec_out_pred_corners), torch.stack(dec_out_refs), torch.stack(dec_out_segs), \
-                pre_bboxes, pre_scores, dec_out_segs[-1]
+                pre_bboxes, pre_scores, dec_out_segs[-1], coarse, pre_coarse_scores
         else:
+            coarse = torch.stack(dec_out_coarse_logits) if dec_out_coarse_logits else None
             return torch.stack(dec_out_bboxes), torch.stack(dec_out_logits), \
                 torch.stack(dec_out_pred_corners), torch.stack(dec_out_refs), None, \
-                pre_bboxes, pre_scores, None
+                pre_bboxes, pre_scores, None, coarse, pre_coarse_scores
 
 @register()
 class ECTransformer(nn.Module):
-    __share__ = ['num_classes', 'eval_spatial_size']
+    __share__ = ['num_classes', 'num_coarse_classes', 'eval_spatial_size']
 
     def __init__(self,
                  num_classes=80,
@@ -440,6 +449,7 @@ class ECTransformer(nn.Module):
                  share_bbox_head=False,
                  share_score_head=False,
                  mask_downsample_ratio=None,
+                 num_coarse_classes=0,
                  ):
         super().__init__()
         assert len(feat_channels) <= num_levels
@@ -454,6 +464,7 @@ class ECTransformer(nn.Module):
         self.feat_strides = feat_strides
         self.num_levels = num_levels
         self.num_classes = num_classes
+        self.num_coarse_classes = int(num_coarse_classes or 0)
         self.num_queries = num_queries
         self.eps = eps
         self.num_layers = num_layers
@@ -513,6 +524,16 @@ class ECTransformer(nn.Module):
             [dec_score_head if share_score_head else copy.deepcopy(dec_score_head) for _ in range(self.eval_idx + 1)]
           + [copy.deepcopy(dec_score_head) for _ in range(num_layers - self.eval_idx - 1)])
 
+        if self.num_coarse_classes > 0:
+            self.enc_coarse_score_head = nn.Linear(hidden_dim, self.num_coarse_classes)
+            dec_coarse_score_head = nn.Linear(hidden_dim, self.num_coarse_classes)
+            self.dec_coarse_score_head = nn.ModuleList(
+                [dec_coarse_score_head if share_score_head else copy.deepcopy(dec_coarse_score_head) for _ in range(self.eval_idx + 1)]
+              + [copy.deepcopy(dec_coarse_score_head) for _ in range(num_layers - self.eval_idx - 1)])
+        else:
+            self.enc_coarse_score_head = None
+            self.dec_coarse_score_head = None
+
         # Share the same bbox head for all layers
         dec_bbox_head = MLP(hidden_dim, hidden_dim, 4 * (self.reg_max+1), 3, act=activation)
         self.dec_bbox_head = nn.ModuleList(
@@ -536,10 +557,16 @@ class ECTransformer(nn.Module):
         self.dec_bbox_head = nn.ModuleList(
             [self.dec_bbox_head[i] if i <= self.eval_idx else nn.Identity() for i in range(len(self.dec_bbox_head))]
         )
+        if self.dec_coarse_score_head is not None:
+            self.dec_coarse_score_head = nn.ModuleList(
+                [nn.Identity()] * (self.eval_idx) + [self.dec_coarse_score_head[self.eval_idx]]
+            )
 
     def _reset_parameters(self, feat_channels):
         bias = bias_init_with_prob(0.01)
         init.constant_(self.enc_score_head.bias, bias)
+        if self.enc_coarse_score_head is not None:
+            init.constant_(self.enc_coarse_score_head.bias, bias)
         init.constant_(self.enc_bbox_head.layers[-1].weight, 0)
         init.constant_(self.enc_bbox_head.layers[-1].bias, 0)
 
@@ -548,6 +575,9 @@ class ECTransformer(nn.Module):
 
         for cls_, reg_ in zip(self.dec_score_head, self.dec_bbox_head):
             init.constant_(cls_.bias, bias)
+        if self.dec_coarse_score_head is not None:
+            for cls_ in self.dec_coarse_score_head:
+                init.constant_(cls_.bias, bias)
             if hasattr(reg_, 'layers'):
                 init.constant_(reg_.layers[-1].weight, 0)
                 init.constant_(reg_.layers[-1].bias, 0)
@@ -660,18 +690,26 @@ class ECTransformer(nn.Module):
         memory = valid_mask.to(memory.dtype) * memory
 
         enc_outputs_logits :torch.Tensor = self.enc_score_head(memory)
+        enc_outputs_coarse = self.enc_coarse_score_head(memory) if self.enc_coarse_score_head is not None else None
 
         # select topk queries
-        enc_topk_memory, enc_topk_logits, enc_topk_anchors = \
-            self._select_topk(memory, enc_outputs_logits, anchors, self.num_queries)
+        enc_topk_memory, enc_topk_logits, enc_topk_anchors, enc_topk_ind = \
+            self._select_topk(memory, enc_outputs_logits, anchors, self.num_queries, return_index=True)
 
         enc_topk_bbox_unact :torch.Tensor = self.enc_bbox_head(enc_topk_memory) + enc_topk_anchors
+        enc_topk_coarse = None
+        if enc_outputs_coarse is not None:
+            enc_topk_coarse = enc_outputs_coarse.gather(
+                dim=1, index=enc_topk_ind.unsqueeze(-1).repeat(1, 1, enc_outputs_coarse.shape[-1])
+            )
 
-        enc_topk_bboxes_list, enc_topk_logits_list = [], []
+        enc_topk_bboxes_list, enc_topk_logits_list, enc_topk_coarse_list = [], [], []
         if self.training:
             enc_topk_bboxes = F.sigmoid(enc_topk_bbox_unact)
             enc_topk_bboxes_list.append(enc_topk_bboxes)
             enc_topk_logits_list.append(enc_topk_logits)
+            if enc_topk_coarse is not None:
+                enc_topk_coarse_list.append(enc_topk_coarse)
 
         if self.learn_query_content:
             content = self.tgt_embed.weight.unsqueeze(0).tile([memory.shape[0], 1, 1])
@@ -684,9 +722,9 @@ class ECTransformer(nn.Module):
             enc_topk_bbox_unact = torch.concat([denoising_bbox_unact, enc_topk_bbox_unact], dim=1)
             content = torch.concat([denoising_logits, content], dim=1)
 
-        return content, enc_topk_bbox_unact, enc_topk_bboxes_list, enc_topk_logits_list
+        return content, enc_topk_bbox_unact, enc_topk_bboxes_list, enc_topk_logits_list, enc_topk_coarse_list
 
-    def _select_topk(self, memory: torch.Tensor, outputs_logits: torch.Tensor, outputs_anchors_unact: torch.Tensor, topk: int):
+    def _select_topk(self, memory: torch.Tensor, outputs_logits: torch.Tensor, outputs_anchors_unact: torch.Tensor, topk: int, return_index=False):
         if self.query_select_method == 'default':
             _, topk_ind = torch.topk(outputs_logits.max(-1).values, topk, dim=-1)
 
@@ -708,6 +746,8 @@ class ECTransformer(nn.Module):
         topk_memory = memory.gather(dim=1, \
             index=topk_ind.unsqueeze(-1).repeat(1, 1, memory.shape[-1]))
 
+        if return_index:
+            return topk_memory, topk_logits, topk_anchors, topk_ind
         return topk_memory, topk_logits, topk_anchors
     
     @staticmethod
@@ -732,11 +772,11 @@ class ECTransformer(nn.Module):
         else:
             denoising_logits, denoising_bbox_unact, attn_mask, dn_meta = None, None, None, None
 
-        init_ref_contents, init_ref_points_unact, enc_topk_bboxes_list, enc_topk_logits_list = \
+        init_ref_contents, init_ref_points_unact, enc_topk_bboxes_list, enc_topk_logits_list, enc_topk_coarse_list = \
             self._get_decoder_input(memory, spatial_shapes, denoising_logits, denoising_bbox_unact)
 
         # decoder
-        out_bboxes, out_logits, out_corners, out_refs, out_masks, pre_bboxes, pre_logits, pre_segs  = self.decoder(
+        out_bboxes, out_logits, out_corners, out_refs, out_masks, pre_bboxes, pre_logits, pre_segs, out_coarse, pre_coarse  = self.decoder(
                 spatial_feat,
                 init_ref_contents,
                 init_ref_points_unact,
@@ -750,7 +790,8 @@ class ECTransformer(nn.Module):
                 self.up,
                 self.reg_scale,
                 attn_mask=attn_mask,
-                dn_meta=dn_meta)    
+                dn_meta=dn_meta,
+                coarse_score_head=self.dec_coarse_score_head)
 
         s_idx = dn_meta['dn_num_split'] if dn_meta is not None else None
 
@@ -764,6 +805,8 @@ class ECTransformer(nn.Module):
             dn_out_masks, out_masks = self._split(out_masks, 2, s_idx)
             dn_out_corners, out_corners =self._split(out_corners, 2, s_idx)
             dn_out_refs, out_refs = self._split(out_refs, 2, s_idx)
+            dn_out_coarse, out_coarse = self._split(out_coarse, 2, s_idx)
+            dn_pre_coarse, pre_coarse = self._split(pre_coarse, 1, s_idx)
 
         if self.training:
             out = {'pred_logits': out_logits[-1], 'pred_boxes': out_bboxes[-1], 'pred_corners': out_corners[-1],
@@ -771,29 +814,44 @@ class ECTransformer(nn.Module):
                     'ref_points': out_refs[-1], 'up': self.up, 'reg_scale': self.reg_scale}
         else:
             out = {'pred_logits': out_logits[-1], 'pred_boxes': out_bboxes[-1], 'pred_masks': out_masks[-1] if out_masks is not None else None}
+        if out_coarse is not None:
+            out['pred_coarse_logits'] = out_coarse[-1]
 
         if self.training and self.aux_loss:
             out['aux_outputs'] = self._set_aux_loss2(out_logits[:-1], out_bboxes[:-1], out_corners[:-1], 
                                                      out_refs[:-1], out_masks[:-1] if out_masks is not None else None,
                                                      out_corners[-1], out_logits[-1])
-            out['enc_aux_outputs'] = self._set_aux_loss(enc_topk_logits_list, enc_topk_bboxes_list)
+            out['enc_aux_outputs'] = self._set_aux_loss(enc_topk_logits_list, enc_topk_bboxes_list, enc_topk_coarse_list)
             out['pre_outputs'] = {'pred_logits': pre_logits, 'pred_boxes': pre_bboxes, 'pred_masks': pred_segs}
+            if pre_coarse is not None:
+                out['pre_outputs']['pred_coarse_logits'] = pre_coarse
+            if out_coarse is not None:
+                for aux, coarse in zip(out['aux_outputs'], out_coarse[:-1]):
+                    aux['pred_coarse_logits'] = coarse
             out['enc_meta'] = {'class_agnostic': self.query_select_method == 'agnostic'}
 
             if dn_meta is not None:
                 out['dn_outputs'] = self._set_aux_loss2(dn_out_logits, dn_out_bboxes, dn_out_corners, dn_out_refs, dn_out_masks,
                                                         dn_out_corners[-1], dn_out_logits[-1])
                 out['dn_pre_outputs'] = {'pred_logits': dn_pre_logits, 'pred_boxes': dn_pre_bboxes, 'pred_masks': dn_pre_segs}
+                if dn_pre_coarse is not None:
+                    out['dn_pre_outputs']['pred_coarse_logits'] = dn_pre_coarse
+                if dn_out_coarse is not None:
+                    for aux, coarse in zip(out['dn_outputs'], dn_out_coarse):
+                        aux['pred_coarse_logits'] = coarse
                 out['dn_meta'] = dn_meta
 
         return out
 
 
     @torch.jit.unused
-    def _set_aux_loss(self, outputs_class, outputs_coord):
+    def _set_aux_loss(self, outputs_class, outputs_coord, outputs_coarse=None):
         # this is a workaround to make torchscript happy, as torchscript
         # doesn't support dictionary with non-homogeneous values, such
         # as a dict having both a Tensor and a list.
+        if outputs_coarse:
+            return [{'pred_logits': a, 'pred_boxes': b, 'pred_coarse_logits': c}
+                    for a, b, c in zip(outputs_class, outputs_coord, outputs_coarse)]
         return [{'pred_logits': a, 'pred_boxes': b} for a, b in zip(outputs_class, outputs_coord)]
 
 

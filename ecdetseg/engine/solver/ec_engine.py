@@ -202,9 +202,13 @@ def evaluate(model: torch.nn.Module, criterion: torch.nn.Module, postprocessor, 
         
     
     if coco_evaluator is not None:
-        if 'segm' in iou_types:
+        if hasattr(coco_evaluator, 'stats'):
+            extra = coco_evaluator.stats()
+            if extra:
+                stats.update(extra)
+        if 'segm' in iou_types and 'coco_eval_mask' not in stats:
             stats['coco_eval_mask'] = coco_evaluator.coco_eval['segm'].stats.tolist()
-        elif 'bbox' in iou_types:
+        elif 'bbox' in iou_types and 'coco_eval_bbox' not in stats:
             stats['coco_eval_bbox'] = coco_evaluator.coco_eval['bbox'].stats.tolist()
 
     return stats, coco_evaluator

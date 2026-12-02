@@ -31,7 +31,7 @@ from .utils import bbox2distance
 
 @register()
 class ECCriterion(nn.Module):
-    __share__ = ['num_classes', ]
+    __share__ = ['num_classes', 'num_coarse_classes', 'hierarchy_file']
     __inject__ = ['matcher', ]
 
     def __init__(self, \
@@ -47,9 +47,26 @@ class ECCriterion(nn.Module):
         mal_alpha=None,
         use_uni_set=True,
         mask_point_sample_ratio=None,
+        num_coarse_classes=0,
+        hierarchy_file=None,
         ):
         super().__init__()
         self.num_classes = num_classes
+        self.num_coarse_classes = int(num_coarse_classes or 0)
+        self.hierarchy_file = hierarchy_file
+        self.hierarchy = None
+        if hierarchy_file:
+            from .hierarchy import Hierarchy
+            self.hierarchy = Hierarchy.from_file(hierarchy_file)
+            if self.num_coarse_classes <= 0:
+                self.num_coarse_classes = self.hierarchy.num_families
+            mapping = torch.zeros(self.num_classes, self.num_coarse_classes)
+            for sid, fid in enumerate(self.hierarchy.species_to_family):
+                if sid < self.num_classes and fid < self.num_coarse_classes:
+                    mapping[sid, fid] = 1.0
+            self.register_buffer('species_to_family_matrix', mapping)
+        else:
+            self.species_to_family_matrix = None
         self.matcher = matcher
         self.weight_dict = weight_dict
         self.losses = losses
@@ -140,6 +157,75 @@ class ECCriterion(nn.Module):
         loss = F.binary_cross_entropy_with_logits(src_logits, target_score, weight=weight, reduction='none')
         loss = loss.mean(1).sum() * src_logits.shape[1] / num_boxes
         return {'loss_mal': loss}
+
+    def _with_family_labels(self, targets):
+        if self.hierarchy is None:
+            return targets
+        new_targets = []
+        for t in targets:
+            if "family_labels" in t:
+                new_targets.append(t)
+                continue
+            t = dict(t)
+            labels = t["labels"]
+            mapped = self.hierarchy.map_species_ids(labels.tolist())
+            t["family_labels"] = torch.tensor(mapped, dtype=labels.dtype, device=labels.device)
+            new_targets.append(t)
+        return new_targets
+
+    def loss_labels_mal_coarse(self, outputs, targets, indices, num_boxes, values=None):
+        if 'pred_coarse_logits' not in outputs or self.num_coarse_classes <= 0:
+            return {'loss_mal_coarse': outputs['pred_logits'].new_zeros(())}
+
+        idx = self._get_src_permutation_idx(indices)
+        if values is None:
+            src_boxes = outputs['pred_boxes'][idx]
+            target_boxes = torch.cat([t['boxes'][i] for t, (_, i) in zip(targets, indices)], dim=0)
+            ious, _ = box_iou(box_cxcywh_to_xyxy(src_boxes), box_cxcywh_to_xyxy(target_boxes))
+            ious = torch.diag(ious).detach()
+        else:
+            ious = values
+
+        src_logits = outputs['pred_coarse_logits']
+        target_classes_o = torch.cat([t["family_labels"][J] for t, (_, J) in zip(targets, indices)])
+        target_classes = torch.full(src_logits.shape[:2], self.num_coarse_classes,
+                                    dtype=torch.int64, device=src_logits.device)
+        target_classes[idx] = target_classes_o
+        target = F.one_hot(target_classes, num_classes=self.num_coarse_classes + 1)[..., :-1]
+
+        target_score_o = torch.zeros_like(target_classes, dtype=src_logits.dtype)
+        target_score_o[idx] = ious.to(target_score_o.dtype)
+        target_score = target_score_o.unsqueeze(-1) * target
+
+        pred_score = F.sigmoid(src_logits).detach()
+        target_score = target_score.pow(self.gamma)
+        if self.mal_alpha != None:
+            weight = self.mal_alpha * pred_score.pow(self.gamma) * (1 - target) + target
+        else:
+            weight = pred_score.pow(self.gamma) * (1 - target) + target
+
+        loss = F.binary_cross_entropy_with_logits(src_logits, target_score, weight=weight, reduction='none')
+        denom = num_boxes if num_boxes > 0 else 1.0
+        loss = loss.mean(1).sum() * src_logits.shape[1] / denom
+        return {'loss_mal_coarse': loss}
+
+    def loss_consistency(self, outputs, targets, indices, num_boxes, values=None):
+        if 'pred_coarse_logits' not in outputs or self.species_to_family_matrix is None:
+            return {'loss_consistency': outputs['pred_logits'].new_zeros(())}
+
+        idx = self._get_src_permutation_idx(indices)
+        species_logits = outputs['pred_logits']
+        coarse_logits = outputs['pred_coarse_logits']
+        matrix = self.species_to_family_matrix.to(device=species_logits.device, dtype=species_logits.dtype)
+        implied = (species_logits.sigmoid() @ matrix).clamp(0, 1).detach()
+        src = coarse_logits[idx]
+        tgt = implied[idx]
+        if src.numel() == 0:
+            return {'loss_consistency': coarse_logits.new_zeros(())}
+        loss = F.binary_cross_entropy_with_logits(src, tgt, reduction='none')
+        denom = num_boxes if num_boxes > 0 else 1.0
+        loss = loss.mean(1).sum() / denom
+        return {'loss_consistency': loss}
 
     def loss_boxes(self, outputs, targets, indices, num_boxes, boxes_weight=None):
         """Compute the losses related to the bounding boxes, the L1 regression loss and the GIoU loss
@@ -316,6 +402,8 @@ class ECCriterion(nn.Module):
             'focal': self.loss_labels_focal,
             'vfl': self.loss_labels_vfl,
             'mal': self.loss_labels_mal,
+            'mal_coarse': self.loss_labels_mal_coarse,
+            'consistency': self.loss_consistency,
             'local': self.loss_local,
             'masks': self.loss_masks
         }
@@ -329,6 +417,7 @@ class ECCriterion(nn.Module):
              targets: list of dicts, such that len(targets) == batch_size.
                       The expected keys in each dict depends on the losses applied, see each loss' doc
         """
+        targets = self._with_family_labels(targets)
         outputs_without_aux = {k: v for k, v in outputs.items() if 'aux' not in k}
 
         # Retrieve the matching between the outputs of the last layer and the targets
@@ -485,7 +574,7 @@ class ECCriterion(nn.Module):
 
         if loss in ('boxes', ):
             meta = {'boxes_weight': iou}
-        elif loss in ('vfl', 'mal'):
+        elif loss in ('vfl', 'mal', 'mal_coarse'):
             meta = {'values': iou}
         else:
             meta = {}

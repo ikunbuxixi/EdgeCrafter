@@ -101,12 +101,28 @@ class YAMLConfig(BaseConfig):
     @property
     def evaluator(self, ):
         if self._evaluator is None and 'evaluator' in self.yaml_cfg:
-            if self.yaml_cfg['evaluator']['type'] == 'CocoEvaluator':
+            ev_type = self.yaml_cfg['evaluator']['type']
+            if ev_type == 'CocoEvaluator':
                 from ..data import get_coco_api_from_dataset
                 base_ds = get_coco_api_from_dataset(self.val_dataloader.dataset)
                 self._evaluator = create('evaluator', self.global_cfg, coco_gt=base_ds)
+            elif ev_type == 'HierarchicalCocoEvaluator':
+                from ..data import get_coco_api_from_dataset
+                from ..data.dataset.hierarchy_eval import HierarchicalCocoEvaluator
+                from ..edgecrafter.hierarchy import Hierarchy
+                base_ds = get_coco_api_from_dataset(self.val_dataloader.dataset)
+                hier_file = self.yaml_cfg.get('hierarchy_file') or self.yaml_cfg['evaluator'].get('hierarchy_file')
+                if not hier_file:
+                    raise ValueError('HierarchicalCocoEvaluator requires hierarchy_file')
+                ev_cfg = self.yaml_cfg['evaluator']
+                self._evaluator = HierarchicalCocoEvaluator(
+                    coco_gt=base_ds,
+                    hierarchy=Hierarchy.from_file(hier_file),
+                    iou_types=tuple(ev_cfg.get('iou_types', ['bbox'])),
+                    verbose=ev_cfg.get('verbose', False),
+                )
             else:
-                raise NotImplementedError(f"{self.yaml_cfg['evaluator']['type']}")
+                raise NotImplementedError(f"{ev_type}")
         return super().evaluator
 
     @staticmethod

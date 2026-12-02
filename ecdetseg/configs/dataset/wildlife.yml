@@ -1,0 +1,50 @@
+task: detection
+
+# Fill these with your local COCO-format wildlife paths before training.
+# After filling ann_file, regenerate hierarchy.json so category_id aligns:
+#   python tools/prepare_family_hierarchy.py --family-map configs/dataset/wildlife_family_map.json \
+#       --annotations /data/yourdataset/train/train.json \
+#       --output configs/dataset/wildlife_hierarchy.json
+
+hierarchy_file: ./configs/dataset/wildlife_hierarchy.json
+num_classes: 179
+num_coarse_classes: 35
+remap_mscoco_category: False
+
+evaluator:
+  type: HierarchicalCocoEvaluator
+  iou_types: ['bbox', ]
+  verbose: False
+
+train_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: /data/yourdataset/train
+    ann_file: /data/yourdataset/train/train.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops: ~
+  shuffle: True
+  num_workers: 4
+  drop_last: True
+  collate_fn:
+    type: BatchImageCollateFunction
+
+
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: /data/yourdataset/val
+    ann_file: /data/yourdataset/val/val.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops: ~
+  shuffle: False
+  num_workers: 4
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFunction

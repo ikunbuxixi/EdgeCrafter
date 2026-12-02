@@ -177,7 +177,13 @@ python tools/inference/torch_inf.py -c configs/ecdet/ecdet_l.yml -r ecdet_l.pth 
 
 感谢以下开源项目为本工作提供的支持与启发：[RT-DETR](https://github.com/lyuwenyu/RT-DETR)、[D-FINE](https://github.com/Peterande/D-FINE)、[DEIM](https://github.com/Intellindust-AI-Lab/DEIM)、[lightly-train](https://github.com/lightly-ai/lightly-train)、[DETRPose](https://github.com/SebastianJanampa/DETRPose)、[RF-DETR](https://github.com/roboflow/rf-detr)、[DINOv3](https://github.com/facebookresearch/dinov3)
 
---- 
+---
+
+## 分层类别检测（物种 + 科）
+
+本仓库在官方 ECDet 上增加了分层检测：每个框同时输出抽象类别（科）和具体物种。未启用时与官方单标签检测一致。使用方法见 [HIERARCHICAL.md](./HIERARCHICAL.md)。
+
+---
 
 ## 📚 引用
 
