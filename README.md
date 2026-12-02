@@ -176,9 +176,9 @@ We thank the authors of the following open-source projects that made this work p
 
 ---
 
-## Hierarchical Detection (Species + Family)
+## Hierarchical Detection (Species + Abstract Class)
 
-This fork adds hierarchical detection on official ECDet: each box outputs a coarse family label and a fine species label. The official single-label path is unchanged when the hierarchy is not enabled. See [HIERARCHICAL.md](./HIERARCHICAL.md) (Chinese) for usage.
+This fork adds hierarchical detection on official ECDet: each box outputs a coarse abstract label (鸟 / 兽 / 人) and a fine species label. Person is a leaf class listed in `leaf_classes` (inference shows only 人). The official single-label path is unchanged when the hierarchy is not enabled. See [HIERARCHICAL.md](./HIERARCHICAL.md) (Chinese) for usage.
 
 ---
 

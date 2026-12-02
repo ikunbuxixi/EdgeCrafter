@@ -1,10 +1,89 @@
-"""Helpers for species-to-family (coarse/fine) hierarchical detection."""
+"""Helpers for coarse/fine hierarchical detection (e.g. 鸟/兽/人 + species)."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
+# Default coarse-class order when the abstract layer is 鸟 / 兽 / 人.
+DEFAULT_GROUP_ORDER = ("鸟", "兽", "人")
+# Default leaf list used only when *building* the bundled wildlife group map.
+# Inference must read leaf classes from the hierarchy/config, not from this constant.
+DEFAULT_LEAF_CLASSES = ("人",)
+
+
+def resolve_coarse_names(names: Sequence[str], explicit_order: Optional[Sequence[str]] = None) -> List[str]:
+    """Stable coarse-class order: explicit, else 鸟/兽/人 if applicable, else sorted."""
+    name_set = {str(n) for n in names}
+    if explicit_order:
+        ordered = [str(n) for n in explicit_order if str(n) in name_set]
+    elif name_set <= set(DEFAULT_GROUP_ORDER):
+        ordered = [n for n in DEFAULT_GROUP_ORDER if n in name_set]
+    else:
+        return sorted(name_set)
+    leftover = sorted(name_set - set(ordered))
+    return ordered + leftover
+
+
+def normalize_leaf_classes(
+    leaf_classes: Optional[Sequence[str]],
+    families: Optional[Sequence[str]] = None,
+) -> List[str]:
+    """Deduplicate leaf names, optionally keeping only those present in ``families``."""
+    seen = set()
+    out: List[str] = []
+    family_set = set(families) if families is not None else None
+    for name in leaf_classes or ():
+        name = str(name)
+        if not name or name in seen:
+            continue
+        if family_set is not None and name not in family_set:
+            continue
+        seen.add(name)
+        out.append(name)
+    return out
+
+
+def format_hierarchical_caption(
+    coarse_name: Optional[str],
+    coarse_score: Optional[float],
+    species_name: Optional[str],
+    species_score: Optional[float],
+    leaf_classes: Optional[Sequence[str]] = None,
+) -> str:
+    """Visualization text for a hierarchical detection.
+
+    If the coarse class is listed in ``leaf_classes``, return only ``抽象类 分数``.
+    Otherwise return ``抽象类 分数 / 物种 分数``.
+    """
+    def _fmt(score: Optional[float]) -> str:
+        return f"{score:.2f}" if score is not None else "-"
+
+    leaves = set(leaf_classes or ())
+    if coarse_name in leaves:
+        score = coarse_score if coarse_score is not None else species_score
+        return f"{coarse_name} {_fmt(score)}"
+    coarse = coarse_name or ""
+    species = species_name or ""
+    return f"{coarse} {_fmt(coarse_score)} / {species} {_fmt(species_score)}"
+
+
+def split_name_map(obj: Any) -> Tuple[Dict[str, str], Optional[List[str]]]:
+    """Accept a plain species→coarse dict or a structured map with leaf_classes."""
+    if not isinstance(obj, dict) or not obj:
+        raise ValueError("name map must be a non-empty JSON object")
+    for map_key in ("map", "species_to_group", "groups", "species_to_coarse"):
+        if map_key in obj and isinstance(obj[map_key], dict):
+            leaves = obj.get("leaf_classes")
+            if leaves is None:
+                return dict(obj[map_key]), None
+            return dict(obj[map_key]), [str(x) for x in leaves]
+    if "species" in obj and "families" in obj:
+        raise ValueError("this looks like a prepared hierarchy.json, not a name map")
+    if all(v is None or isinstance(v, str) for v in obj.values()):
+        return dict(obj), None
+    raise ValueError("Unsupported name-map format")
 
 
 def _read_json(path: Union[str, Path]) -> Any:
@@ -13,10 +92,19 @@ def _read_json(path: Union[str, Path]) -> Any:
 
 
 class Hierarchy:
-    """Maps a fine species label to a coarse family label.
+    """Maps a fine species label to a coarse abstract label (group or family).
+
+    The JSON field is still called ``families`` for compatibility; values may be
+    科 names or abstract groups such as 鸟 / 兽 / 人.
+
+    ``leaf_classes`` lists coarse names that are leaves at inference time: the
+    visualizer shows only the abstract class (no species line). This list is
+    data-driven — currently ``["人"]``, but 鸟 can be added later by editing
+    the map and regenerating hierarchy.json.
 
     Supported files:
-    - Simple map: ``{"黄鼬": "鼬科", ...}`` (species name -> family name)
+    - Simple map: ``{"黄鼬 Mustela sibirica": "兽", "人": "人", ...}``
+    - Structured map: ``{"leaf_classes": ["人"], "map": {...}}``
     - Prepared hierarchy.json produced by ``tools/prepare_family_hierarchy.py``
     """
 
@@ -28,6 +116,7 @@ class Hierarchy:
         category_id_to_species: Optional[Dict[int, int]] = None,
         species_name_to_id: Optional[Dict[str, int]] = None,
         source: Optional[str] = None,
+        leaf_classes: Optional[Sequence[str]] = None,
     ) -> None:
         self.families = list(families)
         self.species = list(species)
@@ -37,6 +126,7 @@ class Hierarchy:
         self.category_id_to_species = {int(k): int(v) for k, v in (category_id_to_species or {}).items()}
         self.species_name_to_id = {str(k): int(v) for k, v in (species_name_to_id or {n: i for i, n in enumerate(self.species)}).items()}
         self.source = source
+        self.leaf_classes = normalize_leaf_classes(leaf_classes, self.families)
 
     @property
     def num_species(self) -> int:
@@ -45,6 +135,17 @@ class Hierarchy:
     @property
     def num_families(self) -> int:
         return len(self.families)
+
+    @property
+    def leaf_class_set(self) -> set:
+        return set(self.leaf_classes)
+
+    def is_leaf_coarse(self, name: Optional[str] = None, index: Optional[int] = None) -> bool:
+        if name is not None:
+            return str(name) in self.leaf_class_set
+        if index is not None and 0 <= int(index) < len(self.families):
+            return self.families[int(index)] in self.leaf_class_set
+        return False
 
     def family_id_of_species(self, species_id: int) -> int:
         return self.species_to_family[int(species_id)]
@@ -73,6 +174,7 @@ class Hierarchy:
             "species_to_family": self.species_to_family,
             "category_id_to_species": {str(k): v for k, v in self.category_id_to_species.items()},
             "species_name_to_id": self.species_name_to_id,
+            "leaf_classes": list(self.leaf_classes),
         }
 
     @classmethod
@@ -81,8 +183,13 @@ class Hierarchy:
         data = _read_json(path)
         if isinstance(data, dict) and "species" in data and "families" in data:
             return cls._from_prepared(data, source=str(path))
-        if isinstance(data, dict) and data and all(isinstance(v, str) for v in data.values()):
-            return cls.from_name_map(data, source=str(path))
+        if isinstance(data, dict):
+            try:
+                name_map, leaves = split_name_map(data)
+            except ValueError:
+                name_map, leaves = None, None
+            if name_map is not None and name_map and all(isinstance(v, str) for v in name_map.values()):
+                return cls.from_name_map(name_map, source=str(path), leaf_classes=leaves)
         raise ValueError(f"Unsupported hierarchy file format: {path}")
 
     @classmethod
@@ -134,12 +241,19 @@ class Hierarchy:
             category_id_to_species=category_id_to_species,
             species_name_to_id=species_name_to_id,
             source=source,
+            leaf_classes=data.get("leaf_classes"),
         )
 
     @classmethod
-    def from_name_map(cls, name_map: Dict[str, str], source: Optional[str] = None) -> "Hierarchy":
+    def from_name_map(
+        cls,
+        name_map: Dict[str, str],
+        source: Optional[str] = None,
+        family_order: Optional[Sequence[str]] = None,
+        leaf_classes: Optional[Sequence[str]] = None,
+    ) -> "Hierarchy":
         species = list(name_map.keys())
-        families = sorted(set(name_map.values()), key=lambda x: (x, ))
+        families = resolve_coarse_names(set(name_map.values()), explicit_order=family_order)
         family_name_to_id = {name: i for i, name in enumerate(families)}
         species_to_family = [family_name_to_id[name_map[s]] for s in species]
         species_name_to_id = {s: i for i, s in enumerate(species)}
@@ -149,11 +263,13 @@ class Hierarchy:
             species_to_family=species_to_family,
             species_name_to_id=species_name_to_id,
             source=source,
+            leaf_classes=leaf_classes,
         )
 
     def to_prepared_dict(self) -> Dict[str, Any]:
         return {
             "families": self.families,
+            "leaf_classes": list(self.leaf_classes),
             "species": [
                 {
                     "name": name,

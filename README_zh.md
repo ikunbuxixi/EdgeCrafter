@@ -179,9 +179,9 @@ python tools/inference/torch_inf.py -c configs/ecdet/ecdet_l.yml -r ecdet_l.pth 
 
 ---
 
-## 分层类别检测（物种 + 科）
+## 分层类别检测（物种 + 抽象类）
 
-本仓库在官方 ECDet 上增加了分层检测：每个框同时输出抽象类别（科）和具体物种。未启用时与官方单标签检测一致。使用方法见 [HIERARCHICAL.md](./HIERARCHICAL.md)。
+本仓库在官方 ECDet 上增加了分层检测：每个框同时输出抽象类别（鸟 / 兽 / 人）和具体物种。人是写在 `leaf_classes` 里的叶子类别，推理时只显示「人」。未启用分层时与官方单标签检测一致。使用方法见 [HIERARCHICAL.md](./HIERARCHICAL.md)。
 
 ---
 

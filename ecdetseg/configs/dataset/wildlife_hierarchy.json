@@ -1,1118 +1,1095 @@
 {
   "families": [
-    "兔科",
-    "噪鹛科",
-    "小熊猫科",
-    "懒猴科",
-    "松鼠科",
-    "林狸科",
-    "树鼩科",
-    "河乌科",
-    "河狸科",
-    "灵猫科",
-    "熊科",
-    "牛科",
-    "犬科",
-    "猕科",
-    "猪科",
-    "猫科",
-    "猬科",
-    "獴科",
-    "蝙蝠科",
-    "象科",
-    "豪猪科",
-    "蹄蝠科",
-    "长臂猿科",
-    "马科",
-    "骆驼科",
-    "鲮鲤科",
-    "鸦科",
-    "鸱鸮科",
-    "鹿科",
-    "麝科",
-    "麝鹿科",
-    "鼠兔科",
-    "鼠科",
-    "鼬科",
-    "鼹型鼠科"
+    "鸟",
+    "兽",
+    "人"
+  ],
+  "leaf_classes": [
+    "人"
   ],
   "species": [
     {
       "name": "艾鼬 Mustela eversmanii",
-      "family": "鼬科",
-      "family_id": 33
-    },
-    {
-      "name": "安徽麝 Moschus anhuiensis",
-      "family": "麝科",
-      "family_id": 29
-    },
-    {
-      "name": "白唇鹿 Przewalskium albirostris",
-      "family": "鹿科",
-      "family_id": 28
-    },
-    {
-      "name": "白头叶猴 Trachypithecus leucocephalus",
-      "family": "猕科",
-      "family_id": 13
-    },
-    {
-      "name": "白鼬 Mustela erminea",
-      "family": "鼬科",
-      "family_id": 33
-    },
-    {
-      "name": "白掌长臂猿 Hylobates lar",
-      "family": "长臂猿科",
-      "family_id": 22
-    },
-    {
-      "name": "斑林狸 Prionodon pardicolor",
-      "family": "林狸科",
-      "family_id": 5
-    },
-    {
-      "name": "豹 Panthera pardus",
-      "family": "猫科",
-      "family_id": 15
-    },
-    {
-      "name": "豹猫 Prionailurus bengalensis",
-      "family": "猫科",
-      "family_id": 15
-    },
-    {
-      "name": "北白颊长臂猿 Nomascus leucogenys",
-      "family": "长臂猿科",
-      "family_id": 22
-    },
-    {
-      "name": "花鼠 Tamias sibiricus",
-      "family": "松鼠科",
-      "family_id": 4
-    },
-    {
-      "name": "北山羊 Capra sibirica",
-      "family": "牛科",
-      "family_id": 11
-    },
-    {
-      "name": "北树鼩 Tupaia belangeri",
-      "family": "树鼩科",
-      "family_id": 6
-    },
-    {
-      "name": "北松鼠 Sciurus vulgaris",
-      "family": "松鼠科",
-      "family_id": 4
-    },
-    {
-      "name": "北豚尾猴 Macaca leonina",
-      "family": "猕科",
-      "family_id": 13
-    },
-    {
-      "name": "笔尾树鼠 Chiropodomys gliroides",
-      "family": "鼠科",
-      "family_id": 32
-    },
-    {
-      "name": "藏狐 Vulpes ferrilata",
-      "family": "犬科",
-      "family_id": 12
-    },
-    {
-      "name": "藏羚 Pantholops hodgsonii",
-      "family": "牛科",
-      "family_id": 11
-    },
-    {
-      "name": "藏酋猴 Macaca thibetana",
-      "family": "猕科",
-      "family_id": 13
-    },
-    {
-      "name": "藏野驴 Equus kiang",
-      "family": "马科",
-      "family_id": 23
-    },
-    {
-      "name": "藏原羚 Procapra picticaudata",
-      "family": "牛科",
-      "family_id": 11
-    },
-    {
-      "name": "蒙古兔 Lepus tolai",
-      "family": "兔科",
-      "family_id": 0
-    },
-    {
-      "name": "豺 Cuon alpinus",
-      "family": "犬科",
-      "family_id": 12
-    },
-    {
-      "name": "赤斑羚 Naemorhedus baileyi",
-      "family": "牛科",
-      "family_id": 11
-    },
-    {
-      "name": "赤腹松鼠 Callosciurus erythraeus",
-      "family": "松鼠科",
-      "family_id": 4
-    },
-    {
-      "name": "赤狐 Vulpes vulpes",
-      "family": "犬科",
-      "family_id": 12
-    },
-    {
-      "name": "赤麂 Muntiacus vaginalis",
-      "family": "鹿科",
-      "family_id": 28
-    },
-    {
-      "name": "川金丝猴 Rhinopithecus roxellana",
-      "family": "猕科",
-      "family_id": 13
-    },
-    {
-      "name": "丛林猫 Felis chaus",
-      "family": "猫科",
-      "family_id": 15
-    },
-    {
-      "name": "达乌尔鼠兔 Ochotona dauurica",
-      "family": "鼠兔科",
-      "family_id": 31
-    },
-    {
-      "name": "灰长耳蝠 Plecotus austriacus",
-      "family": "蝙蝠科",
-      "family_id": 18
-    },
-    {
-      "name": "大耳猬 Hemiechinus auritus",
-      "family": "猬科",
-      "family_id": 16
-    },
-    {
-      "name": "大灵猫 Viverra zibetha",
-      "family": "灵猫科",
-      "family_id": 9
-    },
-    {
-      "name": "大熊猫 Ailuropoda melanoleuca",
-      "family": "熊科",
-      "family_id": 10
-    },
-    {
-      "name": "大噪鹛 Ianthocincla maxima",
-      "family": "噪鹛科",
+      "family": "兽",
       "family_id": 1
     },
     {
+      "name": "安徽麝 Moschus anhuiensis",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "白唇鹿 Przewalskium albirostris",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "白头叶猴 Trachypithecus leucocephalus",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "白鼬 Mustela erminea",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "白掌长臂猿 Hylobates lar",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "斑林狸 Prionodon pardicolor",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "豹 Panthera pardus",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "豹猫 Prionailurus bengalensis",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "北白颊长臂猿 Nomascus leucogenys",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "花鼠 Tamias sibiricus",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "北山羊 Capra sibirica",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "北树鼩 Tupaia belangeri",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "北松鼠 Sciurus vulgaris",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "北豚尾猴 Macaca leonina",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "笔尾树鼠 Chiropodomys gliroides",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "藏狐 Vulpes ferrilata",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "藏羚 Pantholops hodgsonii",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "藏酋猴 Macaca thibetana",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "藏野驴 Equus kiang",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "藏原羚 Procapra picticaudata",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "蒙古兔 Lepus tolai",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "豺 Cuon alpinus",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "赤斑羚 Naemorhedus baileyi",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "赤腹松鼠 Callosciurus erythraeus",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "赤狐 Vulpes vulpes",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "赤麂 Muntiacus vaginalis",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "川金丝猴 Rhinopithecus roxellana",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "丛林猫 Felis chaus",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "达乌尔鼠兔 Ochotona dauurica",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "灰长耳蝠 Plecotus austriacus",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "大耳猬 Hemiechinus auritus",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "大灵猫 Viverra zibetha",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "大熊猫 Ailuropoda melanoleuca",
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "大噪鹛 Ianthocincla maxima",
+      "family": "鸟",
+      "family_id": 0
+    },
+    {
       "name": "大竹鼠 Rhizomys sumatrensis",
-      "family": "鼹型鼠科",
-      "family_id": 34
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "大嘴乌鸦 Corvus macrorhynchos",
-      "family": "鸦科",
-      "family_id": 26
+      "family": "鸟",
+      "family_id": 0
     },
     {
       "name": "戴帽叶猴 Trachypithecus pileatus",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "滇金丝猴 Rhinopithecus bieti",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "貂熊 Gulo gulo",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "东北兔 Lepus mandshuricus",
-      "family": "兔科",
-      "family_id": 0
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "东黑冠长臂猿 Nomascus nasutus",
-      "family": "长臂猿科",
-      "family_id": 22
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "短耳鸮 Asio flammeus",
-      "family": "鸱鸮科",
-      "family_id": 27
+      "family": "鸟",
+      "family_id": 0
     },
     {
       "name": "鹅喉羚 Gazella subgutturosa",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "蜂猴 Nycticebus bengalensis",
-      "family": "懒猴科",
-      "family_id": 3
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "复齿鼯鼠 Trogopterus xanthipes",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "灰颈鼠兔 Ochotona forresti",
-      "family": "鼠兔科",
-      "family_id": 31
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "马麝 Moschus chrysogaster",
-      "family": "麝科",
-      "family_id": 29
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "高山鼠兔 Ochotona alpina",
-      "family": "鼠兔科",
-      "family_id": 31
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "高原鼠兔 Ochotona curzoniae",
-      "family": "鼠兔科",
-      "family_id": 31
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "贡山麂 Muntiacus gongshanensis",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "沟牙鼯鼠 Aёretes melanopterus",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "海南兔 Lepus hainanus",
-      "family": "兔科",
-      "family_id": 0
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "海南鼯鼠 Petaurista hainana",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "海南长臂猿 Nomascus hainanus",
-      "family": "长臂猿科",
-      "family_id": 22
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "貉 Nyctereutes procyonoides",
-      "family": "犬科",
-      "family_id": 12
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "河狸 Castor fiber",
-      "family": "河狸科",
-      "family_id": 8
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "贺兰山鼠兔 Ochotona argentata",
-      "family": "鼠兔科",
-      "family_id": 31
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "褐河乌 Cinclus pallasii",
-      "family": "河乌科",
-      "family_id": 7
+      "family": "鸟",
+      "family_id": 0
     },
     {
       "name": "褐家鼠 Rattus norvegicus",
-      "family": "鼠科",
-      "family_id": 32
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "黑麂 Muntiacus crinifrons",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "黑麝 Moschus fuscus",
-      "family": "麝科",
-      "family_id": 29
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "黑叶猴 Trachypithecus francoisi",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "红白鼯鼠 Petaurista alborufus",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "红背鼯鼠 Petaurista petaurista",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "红耳鼠兔 Ochotona erythrotis",
-      "family": "鼠兔科",
-      "family_id": 31
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "红颊长吻松鼠 Dremomys rufigenis",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "红面猴 Macaca arctoides",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "红腿长吻松鼠 Dremomys pyrrhomerus",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "虎 Panthera tigris",
-      "family": "猫科",
-      "family_id": 15
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "虎鼬 Vormela peregusna",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "花面狸 Paguma larvata",
-      "family": "灵猫科",
-      "family_id": 9
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "华南兔 Lepus sinensis",
-      "family": "兔科",
-      "family_id": 0
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "荒漠猫 Felis bieti",
-      "family": "猫科",
-      "family_id": 15
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "黄腹鼬 Mustela kathiah",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "黄喉貂 Martes flavigula",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "黄毛鼠 Rattus losea",
-      "family": "鼠科",
-      "family_id": 32
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "黄鼬 Mustela sibirica",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "灰旱獭 Marmota baibacina",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "灰头小鼯鼠 Petaurista caniceps",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "灰尾兔 Lepus oiostolus",
-      "family": "兔科",
-      "family_id": 0
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "灰鼯鼠 Petaurista xanthotis",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "江獭 Lutrogale perspicillata",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "金猫 Catopuma temminckii",
-      "family": "猫科",
-      "family_id": 15
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "巨松鼠 Ratufa bicolor",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "拉达克鼠兔 Ochotona ladacensis",
-      "family": "鼠兔科",
-      "family_id": 31
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "蓝腹松鼠 Callosciurus pygerythrus",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "狼 Canis lupus",
-      "family": "犬科",
-      "family_id": 12
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中华鬣羚 Capricornis milneedwardsii",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "林麝 Moschus berezovskii",
-      "family": "麝科",
-      "family_id": 29
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "伶鼬 Mustela nivalis",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中华扭角羚 Budorcas tibetana",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "马来豪猪 Hystrix brachyura",
-      "family": "豪猪科",
-      "family_id": 20
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "马来熊 Helarctos malayanus",
-      "family": "熊科",
-      "family_id": 10
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "马鹿 Cervus elaphus",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "毛冠鹿 Elaphodus cephalophus",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "梅花鹿 Cervus nippon",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "蒙古野驴 Equus hemionus",
-      "family": "马科",
-      "family_id": 23
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "蒙原羚 Procapra gutturosa",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "猕猴 Macaca mulatta",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "麋鹿 Elaphurus davidianus",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "缅甸斑羚 Naemorhedus evansi",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "缅甸金丝猴 Rhinopithecus strykeri",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "明纹花鼠 Tamiops mcclellandii",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "欧亚水獭 Lutra lutra",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "盘羊 Ovis ammon",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "狍 Capreolus pygargus",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "坡鹿 Rucervus eldii",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "珀氏长吻松鼠 Dremomys pernyi",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "普氏原羚 Procapra przewalskii",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "黔金丝猴 Rhinopithecus brelichi",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "沙狐 Vulpes corsac",
-      "family": "犬科",
-      "family_id": 12
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "猞猁 Lynx lynx",
-      "family": "猫科",
-      "family_id": 15
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "石貂 Martes foina",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "食蟹獴 Herpestes urva",
-      "family": "獴科",
-      "family_id": 17
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "双峰驼 Camelus ferus",
-      "family": "骆驼科",
-      "family_id": 24
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "霜背大鼯鼠 Petaurista philippensis",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "水鹿 Rusa unicolor",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "塔尔羊 Hemitragus jemlahicus",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "塔里木兔 Lepus yarkandensis",
-      "family": "兔科",
-      "family_id": 0
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "台湾鬣羚 Capricornis swinhoei",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "线松鼠 Menetes berdmorei",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "兔狲 Otocolobus manul",
-      "family": "猫科",
-      "family_id": 15
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "驼鹿 Alces alces",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "纹鼬 Mustela strigidorsa",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "倭花鼠 Tamiops maritimus",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "西伯利亚旱獭 Marmota sibirica",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "西黑冠长臂猿 Nomascus concolor",
-      "family": "长臂猿科",
-      "family_id": 22
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "喜马拉雅旱獭 Marmota himalayana",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "喜马拉雅鬣羚 Capricornis thar",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "喜马拉雅麝 Moschus leucogaster",
-      "family": "麝科",
-      "family_id": 29
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "喜马拉雅小熊猫 Ailurus fulgens",
-      "family": "小熊猫科",
-      "family_id": 2
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "香鼬 Mustela altaica",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小齿狸 Arctogalidia trivirgata",
-      "family": "灵猫科",
-      "family_id": 9
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小飞鼠 Pteromys volans",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小麂 Muntiacus reevesi",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小家鼠 Mus musculus",
-      "family": "鼠科",
-      "family_id": 32
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小灵猫 Viverricula indica",
-      "family": "灵猫科",
-      "family_id": 9
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小泡灰鼠 Berylmys manipulus",
-      "family": "鼠科",
-      "family_id": 32
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小泡巨鼠 Leopoldamys edwardsi",
-      "family": "鼠科",
-      "family_id": 32
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小鼷鹿 Tragulus kanchil",
-      "family": "麝鹿科",
-      "family_id": 30
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "小爪水獭 Aonyx cinerea",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "熊猴 Macaca assamensis",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "熊狸 Arctictis binturong",
-      "family": "灵猫科",
-      "family_id": 9
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "雪豹 Panthera uncia",
-      "family": "猫科",
-      "family_id": 15
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "雪兔 Lepus timidus",
-      "family": "兔科",
-      "family_id": 0
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "亚洲狗獾 Meles leucurus",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "亚洲黑熊 Ursus thibetanus",
-      "family": "熊科",
-      "family_id": 10
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "亚洲象 Elephas maximus",
-      "family": "象科",
-      "family_id": 19
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "岩松鼠 Sciurotamias davidianus",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "岩羊 Pseudois nayaur",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "椰子狸 Paradoxurus hermaphroditus",
-      "family": "灵猫科",
-      "family_id": 9
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "野猫 Felis silvestris",
-      "family": "猫科",
-      "family_id": 15
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "野牦牛 Bos mutus",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "野猪 Sus scrofa",
-      "family": "猪科",
-      "family_id": 14
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "银星竹鼠 Rhizomys pruinosus",
-      "family": "鼹型鼠科",
-      "family_id": 34
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "印度野牛 Bos gaurus",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "印支灰叶猴 Trachypithecus crepusculus",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "鼬獾 Melogale moschata",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "原麝 Moschus moschiferus",
-      "family": "麝科",
-      "family_id": 29
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "云豹 Neofelis nebulosa",
-      "family": "猫科",
-      "family_id": 15
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "云南兔 Lepus comus",
-      "family": "兔科",
-      "family_id": 0
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "獐 Hydropotes inermis",
-      "family": "鹿科",
-      "family_id": 28
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "长白山鼠兔 Ochotona coreana",
-      "family": "鼠兔科",
-      "family_id": 31
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "长颌带狸 Chrotogale owstoni",
-      "family": "灵猫科",
-      "family_id": 9
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "长尾斑羚 Naemorhedus caudatus",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "长尾旱獭 Marmota caudata",
-      "family": "松鼠科",
-      "family_id": 4
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "针毛鼠 Niviventer fulvescens",
-      "family": "鼠科",
-      "family_id": 32
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中华斑羚 Naemorhedus griseus",
-      "family": "牛科",
-      "family_id": 11
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中华穿山甲 Manis pentadactyla",
-      "family": "鲮鲤科",
-      "family_id": 25
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中华小熊猫 Ailurus styani",
-      "family": "小熊猫科",
-      "family_id": 2
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中华竹鼠 Rhizomys sinensis",
-      "family": "鼹型鼠科",
-      "family_id": 34
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中缅灰叶猴 Trachypithecus melamera",
-      "family": "猕科",
-      "family_id": 13
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中蹄蝠 Hipposideros larvatus",
-      "family": "蹄蝠科",
-      "family_id": 21
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "中亚兔 Lepus tibetanus",
-      "family": "兔科",
-      "family_id": 0
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "帚尾豪猪 Atherurus macrourus",
-      "family": "豪猪科",
-      "family_id": 20
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "猪獾 Arctonyx collaris",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "紫貂 Martes zibellina",
-      "family": "鼬科",
-      "family_id": 33
+      "family": "兽",
+      "family_id": 1
     },
     {
       "name": "棕熊 Ursus arctos",
-      "family": "熊科",
-      "family_id": 10
+      "family": "兽",
+      "family_id": 1
+    },
+    {
+      "name": "人",
+      "family": "人",
+      "family_id": 2
     }
   ],
   "species_to_family": [
-    33,
-    29,
-    28,
-    13,
-    33,
-    22,
-    5,
-    15,
-    15,
-    22,
-    4,
-    11,
-    6,
-    4,
-    13,
-    32,
-    12,
-    11,
-    13,
-    23,
-    11,
-    0,
-    12,
-    11,
-    4,
-    12,
-    28,
-    13,
-    15,
-    31,
-    18,
-    16,
-    9,
-    10,
     1,
-    34,
-    26,
-    13,
-    13,
-    33,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
     0,
-    22,
-    27,
-    11,
-    3,
-    4,
-    31,
-    29,
-    31,
-    31,
-    28,
-    4,
+    1,
     0,
-    4,
-    22,
-    12,
-    8,
-    31,
-    7,
-    32,
-    28,
-    29,
-    13,
-    4,
-    4,
-    31,
-    4,
-    13,
-    4,
-    15,
-    33,
-    9,
+    1,
+    1,
+    1,
+    1,
+    1,
     0,
-    15,
-    33,
-    33,
-    32,
-    33,
-    4,
-    4,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
     0,
-    4,
-    33,
-    15,
-    4,
-    31,
-    4,
-    12,
-    11,
-    29,
-    33,
-    11,
-    20,
-    10,
-    28,
-    28,
-    28,
-    23,
-    11,
-    13,
-    28,
-    11,
-    13,
-    4,
-    33,
-    11,
-    28,
-    28,
-    4,
-    11,
-    13,
-    12,
-    15,
-    33,
-    17,
-    24,
-    4,
-    28,
-    11,
-    0,
-    11,
-    4,
-    15,
-    28,
-    33,
-    4,
-    4,
-    22,
-    4,
-    11,
-    29,
-    2,
-    33,
-    9,
-    4,
-    28,
-    32,
-    9,
-    32,
-    32,
-    30,
-    33,
-    13,
-    9,
-    15,
-    0,
-    33,
-    10,
-    19,
-    4,
-    11,
-    9,
-    15,
-    11,
-    14,
-    34,
-    11,
-    13,
-    33,
-    29,
-    15,
-    0,
-    28,
-    31,
-    9,
-    11,
-    4,
-    32,
-    11,
-    25,
-    2,
-    34,
-    13,
-    21,
-    0,
-    20,
-    33,
-    33,
-    10
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2
   ],
   "category_id_to_species": {}
 }

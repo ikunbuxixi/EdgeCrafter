@@ -58,8 +58,10 @@ class PostProcessor(nn.Module):
         family_labels = family_scores = None
 
         if coarse_logits is not None:
-            # One detection per query, with both a species label and a family label.
-            # Rank by max(species_score, family_score) so a high family score still keeps the box.
+            # One detection per query, with both a species label and a coarse label.
+            # Rank by max(species_score, family_score) so a high coarse score still keeps the box.
+            # Visualization (torch_inf) hides the species line when the coarse class is in
+            # hierarchy.json leaf_classes; tensors here still keep both heads for eval.
             if self.use_focal_loss:
                 species_prob = F.sigmoid(logits)
                 family_prob = F.sigmoid(coarse_logits)

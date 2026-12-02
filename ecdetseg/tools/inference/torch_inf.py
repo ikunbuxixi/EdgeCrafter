@@ -33,6 +33,7 @@ class Result:
     family_score: float = None
     species_name: str = None
     family_name: str = None
+    leaf_classes: tuple = ()
 
 
 COCO_COLORS = [
@@ -124,9 +125,11 @@ def draw_to_numpy(image: Image.Image, results: list[Result], alpha: float = 0.5)
         cv2.rectangle(im_np, (x1, y1), (x2, y2), color_rgb, box_thickness)
         species = res.species_name or mscoco_label2name_remap80.get(res.label, str(res.label))
         if res.family_name or res.family_label is not None:
+            from engine.edgecrafter.hierarchy import format_hierarchical_caption
             family = res.family_name or str(res.family_label)
-            fam_s = f"{res.family_score:.2f}" if res.family_score is not None else "-"
-            text = f"{family} {fam_s} / {species} {res.score:.2f}"
+            text = format_hierarchical_caption(
+                family, res.family_score, species, res.score, res.leaf_classes
+            )
         else:
             text = f"{species} {res.score:.2f}"
         (tw, th), baseline = cv2.getTextSize(text, font, font_scale, text_thickness)
@@ -159,7 +162,7 @@ def draw(image: Image.Image, results: list[Result], alpha: float = 0.4):
 
 
 class ECInferencer:
-    def __init__(self, model, task, device, size, thresh, species_names=None, family_names=None):
+    def __init__(self, model, task, device, size, thresh, species_names=None, family_names=None, leaf_classes=None):
         self.model = model
         self.task = task
         self.device = device
@@ -167,6 +170,7 @@ class ECInferencer:
         self.thresh = thresh
         self.species_names = species_names or {}
         self.family_names = family_names or {}
+        self.leaf_classes = tuple(leaf_classes or ())
         self.transforms = self._build_transforms()
 
     def _build_transforms(self):
@@ -236,6 +240,7 @@ class ECInferencer:
                         family_score=float(fam_scs[j].item()) if fam_scs is not None else None,
                         species_name=self.species_names.get(int(lbls[j].item())),
                         family_name=self.family_names.get(fl) if fl is not None else None,
+                        leaf_classes=self.leaf_classes,
                     )
                 )
         else:
@@ -250,6 +255,7 @@ class ECInferencer:
                         family_score=float(fam_scs[j].item()) if fam_scs is not None else None,
                         species_name=self.species_names.get(int(lbls[j].item())),
                         family_name=self.family_names.get(fl) if fl is not None else None,
+                        leaf_classes=self.leaf_classes,
                     )
                 )
         return results
@@ -380,11 +386,18 @@ def process_video(inferencer: ECInferencer, path: Path, num_workers: int = 4):
 def _hierarchy_names(yaml_cfg):
     hier_file = yaml_cfg.get("hierarchy_file")
     if not hier_file:
-        return {}, {}
+        return {}, {}, tuple(yaml_cfg.get("leaf_classes") or ())
     from engine.edgecrafter.hierarchy import Hierarchy
     hier = Hierarchy.from_file(hier_file)
-    return ({i: n for i, n in enumerate(hier.species)},
-            {i: n for i, n in enumerate(hier.families)})
+    # yaml leaf_classes, if set, overrides the list stored in hierarchy.json
+    leaves = yaml_cfg.get("leaf_classes")
+    if leaves is None:
+        leaves = hier.leaf_classes
+    return (
+        {i: n for i, n in enumerate(hier.species)},
+        {i: n for i, n in enumerate(hier.families)},
+        tuple(leaves),
+    )
 
 
 def build_model(config_path: str, resume_path: str, device: torch.device):
@@ -408,13 +421,13 @@ def build_model(config_path: str, resume_path: str, device: torch.device):
     model = Model().to(device)
     model.eval()
 
-    species_names, family_names = _hierarchy_names(cfg.yaml_cfg)
-    return model, cfg.yaml_cfg["eval_spatial_size"], cfg.yaml_cfg["task"], species_names, family_names
+    species_names, family_names, leaf_classes = _hierarchy_names(cfg.yaml_cfg)
+    return model, cfg.yaml_cfg["eval_spatial_size"], cfg.yaml_cfg["task"], species_names, family_names, leaf_classes
 
 
 def main(args):
     device = torch.device(args.device)
-    model, img_size, task, species_names, family_names = build_model(args.config, args.resume, device)
+    model, img_size, task, species_names, family_names, leaf_classes = build_model(args.config, args.resume, device)
 
     inferencer = ECInferencer(
         model=model,
@@ -424,6 +437,7 @@ def main(args):
         thresh=args.thresh,
         species_names=species_names,
         family_names=family_names,
+        leaf_classes=leaf_classes,
     )
 
     input_path = Path(args.input)
