@@ -17,6 +17,67 @@ def mod(a, b):
     out = a - a // b * b
     return out
 
+# Deploy-mode output order. Keep in sync with PostProcessor.forward when deploy_mode is True.
+# Official detection:        labels, boxes, scores
+# Official segmentation:     labels, boxes, scores, masks
+# Hierarchical detection:    labels, boxes, scores, family_labels, family_scores
+# Hierarchical segmentation: labels, boxes, scores, family_labels, family_scores, masks
+
+
+def deploy_output_names(has_family: bool, has_masks: bool):
+    """Return ONNX / TensorRT output names for a deploy-mode model."""
+    names = ['labels', 'boxes', 'scores']
+    if has_family:
+        names.extend(['family_labels', 'family_scores'])
+    if has_masks:
+        names.append('masks')
+    return names
+
+
+def infer_deploy_layout(num_outputs: int):
+    """Return (output_names, has_family, has_masks) from a deploy-mode tuple length."""
+    mapping = {
+        3: (False, False),
+        4: (False, True),
+        5: (True, False),
+        6: (True, True),
+    }
+    if num_outputs not in mapping:
+        raise ValueError(
+            f'Unexpected deploy output count {num_outputs}; expected 3 or 4 '
+            f'(official detection/segmentation) or 5 or 6 (hierarchical).'
+        )
+    has_family, has_masks = mapping[num_outputs]
+    return deploy_output_names(has_family, has_masks), has_family, has_masks
+
+
+def unpack_deploy_outputs(outputs):
+    """Unpack a deploy-mode tuple or name->tensor mapping into a standard dict."""
+    if isinstance(outputs, dict):
+        has_family = 'family_labels' in outputs
+        has_masks = 'masks' in outputs
+        return outputs, has_family, has_masks
+    if not isinstance(outputs, (tuple, list)):
+        raise TypeError(f'Expected a deploy output tuple or dict, got {type(outputs)!r}')
+    names, has_family, has_masks = infer_deploy_layout(len(outputs))
+    return {name: value for name, value in zip(names, outputs)}, has_family, has_masks
+
+
+def deploy_layout_from_names(names):
+    """Return (output_names, has_family, has_masks) from exported tensor names."""
+    names = list(names or [])
+    if names and 'labels' in names and 'boxes' in names and 'scores' in names:
+        return names, 'family_labels' in names, 'masks' in names
+    return infer_deploy_layout(len(names))
+
+
+def unpack_named_deploy_outputs(values, names=None):
+    """Unpack session outputs, preferring exported tensor names when present."""
+    if names and 'labels' in names and 'boxes' in names and 'scores' in names:
+        outputs = {name: value for name, value in zip(names, values)}
+        return outputs, 'family_labels' in outputs, 'masks' in outputs
+    return unpack_deploy_outputs(values)
+
 
 @register()
 class PostProcessor(nn.Module):

@@ -45,7 +45,11 @@ class TRTInference(object):
         self.bindings = self.get_bindings(self.engine, self.context, self.max_batch_size, self.device)
         self.bindings_addr = OrderedDict((n, v.ptr) for n, v in self.bindings.items())
         self.input_names = self.get_input_names()
+        # Official engines expose 3/4 outputs; hierarchical engines add
+        # family_labels and family_scores. Bindings are created from the
+        # engine metadata, so both layouts work without special-casing.
         self.output_names = self.get_output_names()
+        print(f"Engine outputs ({len(self.output_names)}): {', '.join(self.output_names)}")
 
         if self.backend == 'cuda':
             self.stream = cuda.Stream()

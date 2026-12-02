@@ -181,7 +181,14 @@ python tools/inference/torch_inf.py -c configs/ecdet/ecdet_l.yml -r ecdet_l.pth 
 
 ## 分层类别检测（物种 + 抽象类）
 
-本仓库在官方 ECDet 上增加了分层检测：每个框同时输出抽象类别（鸟 / 兽 / 人）和具体物种。人是写在 `leaf_classes` 里的叶子类别，推理时只显示「人」。未启用分层时与官方单标签检测一致。使用方法见 [HIERARCHICAL.md](./HIERARCHICAL.md)。
+本仓库在官方 ECDet 上增加了分层检测：每个框同时输出抽象类别（鸟 / 兽 / 人）和具体物种。人是写在 `leaf_classes` 里的叶子类别，推理时只显示「人」。未启用分层时与官方单标签检测一致。使用方法（含 ONNX 导出和 TensorRT 边缘推理）见 [HIERARCHICAL.md](./HIERARCHICAL.md)。官方 3 路（或带 masks 的 4 路）导出行为不变。
+
+```bash
+cd ecdetseg
+python tools/deployment/export_onnx.py -c configs/ecdet/ecdet_s_hierarchical.yml -r /path/to/model.pth --check --simplify
+python tools/inference/onnx_inf.py -o /path/to/model.onnx -c configs/ecdet/ecdet_s_hierarchical.yml -i path/to/image.jpg
+trtexec --onnx=/path/to/model.onnx --saveEngine=/path/to/model.engine --fp16
+```
 
 ---
 

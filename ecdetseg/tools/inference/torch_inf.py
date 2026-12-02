@@ -21,6 +21,8 @@ from PIL import Image
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 from engine.core import YAMLConfig
 from engine.data.dataset.coco_dataset import mscoco_label2name_remap80
+from engine.edgecrafter.hierarchy import display_names_from_yaml_cfg, format_hierarchical_caption
+from engine.edgecrafter.postprocessor import unpack_deploy_outputs
 
 
 @dataclass
@@ -125,7 +127,6 @@ def draw_to_numpy(image: Image.Image, results: list[Result], alpha: float = 0.5)
         cv2.rectangle(im_np, (x1, y1), (x2, y2), color_rgb, box_thickness)
         species = res.species_name or mscoco_label2name_remap80.get(res.label, str(res.label))
         if res.family_name or res.family_label is not None:
-            from engine.edgecrafter.hierarchy import format_hierarchical_caption
             family = res.family_name or str(res.family_label)
             text = format_hierarchical_caption(
                 family, res.family_score, species, res.score, res.leaf_classes
@@ -187,22 +188,20 @@ class ECInferencer:
     def infer(self, image: Image.Image):
         orig_sizes = torch.tensor([[image.size[0], image.size[1]]], device=self.device)
         tensor = self.transforms(image).unsqueeze(0).to(self.device)
-        outputs = self.model(tensor, orig_sizes)
-        family_labels = family_scores = None
+        raw_outputs = self.model(tensor, orig_sizes)
+        outputs, _has_family, has_masks = unpack_deploy_outputs(raw_outputs)
 
-        if self.task == "segmentation":
-            if len(outputs) == 6:
-                labels, boxes, scores, family_labels, family_scores, masks = outputs
-            else:
-                labels, boxes, scores, masks = outputs
-        elif self.task == "detection":
-            if len(outputs) >= 5:
-                labels, boxes, scores, family_labels, family_scores = outputs[:5]
-            else:
-                labels, boxes, scores = outputs
-            masks = None
-        else:
+        if self.task not in ("segmentation", "detection"):
             raise ValueError(f"Unsupported task: {self.task}")
+        if self.task == "segmentation" and not has_masks:
+            raise ValueError("Segmentation model did not return masks")
+
+        labels = outputs["labels"]
+        boxes = outputs["boxes"]
+        scores = outputs["scores"]
+        family_labels = outputs.get("family_labels")
+        family_scores = outputs.get("family_scores")
+        masks = outputs.get("masks")
 
         # Keep the box if either the species or the family score is high.
         keep_scores = scores[0]
@@ -383,21 +382,8 @@ def process_video(inferencer: ECInferencer, path: Path, num_workers: int = 4):
     print(f"Saved video result to {output_path}")
 
 
-def _hierarchy_names(yaml_cfg):
-    hier_file = yaml_cfg.get("hierarchy_file")
-    if not hier_file:
-        return {}, {}, tuple(yaml_cfg.get("leaf_classes") or ())
-    from engine.edgecrafter.hierarchy import Hierarchy
-    hier = Hierarchy.from_file(hier_file)
-    # yaml leaf_classes, if set, overrides the list stored in hierarchy.json
-    leaves = yaml_cfg.get("leaf_classes")
-    if leaves is None:
-        leaves = hier.leaf_classes
-    return (
-        {i: n for i, n in enumerate(hier.species)},
-        {i: n for i, n in enumerate(hier.families)},
-        tuple(leaves),
-    )
+def _hierarchy_names(yaml_cfg, config_path=None):
+    return display_names_from_yaml_cfg(yaml_cfg, config_path)
 
 
 def build_model(config_path: str, resume_path: str, device: torch.device):
@@ -421,7 +407,7 @@ def build_model(config_path: str, resume_path: str, device: torch.device):
     model = Model().to(device)
     model.eval()
 
-    species_names, family_names, leaf_classes = _hierarchy_names(cfg.yaml_cfg)
+    species_names, family_names, leaf_classes = _hierarchy_names(cfg.yaml_cfg, config_path)
     return model, cfg.yaml_cfg["eval_spatial_size"], cfg.yaml_cfg["task"], species_names, family_names, leaf_classes
 
 

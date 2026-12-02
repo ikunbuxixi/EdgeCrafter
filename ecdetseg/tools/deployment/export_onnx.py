@@ -18,6 +18,7 @@ import torch
 import torch.nn as nn
 
 from engine.core import YAMLConfig
+from engine.edgecrafter.postprocessor import deploy_output_names, infer_deploy_layout
 
 
 def main(args, ):
@@ -58,7 +59,9 @@ def main(args, ):
     img_size = cfg.yaml_cfg["eval_spatial_size"]
     data = torch.rand(1, 3, *img_size)
     size = torch.tensor([img_size])
-    _ = model(data, size)
+    outputs = model(data, size)
+    if not isinstance(outputs, (tuple, list)):
+        outputs = (outputs,)
 
     dynamic_axes = {
         'images': {0: 'N', },
@@ -66,7 +69,18 @@ def main(args, ):
     }
 
     output_file = args.resume.replace('.pth', '.onnx') if args.resume else 'model.onnx'
-    output_names = ['labels', 'boxes', 'scores'] + (['masks'] if task == 'segmentation' else [])
+    # Name outputs from the actual deploy-mode tuple so official 3/4-output
+    # models stay unchanged, while hierarchical models also export family heads.
+    output_names, has_family, has_masks = infer_deploy_layout(len(outputs))
+    expected_family = bool(cfg.yaml_cfg.get('num_coarse_classes') or cfg.yaml_cfg.get('hierarchy_file'))
+    expected_masks = (task == 'segmentation')
+    expected_names = deploy_output_names(expected_family, expected_masks)
+    if expected_names != output_names:
+        print(
+            f'Warning: config suggested outputs {expected_names}, '
+            f'but dummy forward produced {output_names}. Using dummy forward.'
+        )
+    print(f'ONNX outputs ({len(output_names)}): {", ".join(output_names)}')
     
     torch.onnx.export(
         model,

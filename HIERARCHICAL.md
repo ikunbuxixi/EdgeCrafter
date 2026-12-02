@@ -114,6 +114,38 @@ python tools/inference/torch_inf.py \
 
 可视化：叶子抽象类（当前为「人」）显示为 `人 分数`；鸟、兽显示为 `抽象类 分数 / 物种 分数`。只要抽象类分数或物种分数高于阈值，该框就会保留。
 
+## 导出与边缘推理
+
+训练完成后，把分层权重导出为 ONNX（opset 18），再在 NVIDIA 边缘设备上转为 TensorRT FP16。导出脚本会按 deploy 模式的实际输出命名：`labels, boxes, scores, family_labels, family_scores`（分割模型还会多一个 `masks`）。官方单标签模型仍只导出 `labels, boxes, scores`（或加上 `masks`），行为与原来一致。
+
+在 `ecdetseg/` 下执行（`--simplify` 需要安装 `onnxsim`）：
+
+```bash
+cd ecdetseg
+python tools/deployment/export_onnx.py \
+  -c configs/ecdet/ecdet_s_hierarchical.yml \
+  -r /path/to/model.pth \
+  --check --simplify
+
+python tools/inference/onnx_inf.py \
+  -o /path/to/model.onnx \
+  -c configs/ecdet/ecdet_s_hierarchical.yml \
+  -i path/to/image_or_video.mp4 \
+  --device cuda --thresh 0.4
+```
+
+ONNX 推理请传入导出时用的同一份配置，以便加载物种名、抽象类名和 `leaf_classes`。展示规则与 `torch_inf.py` 相同：叶子抽象类（当前为「人」）只显示「人 分数」，鸟、兽显示「抽象类 分数 / 物种 分数」。图像、目录和视频的用法与官方脚本一致。
+
+转到 TensorRT（Jetson 等 NVIDIA 边缘设备推荐 FP16）：
+
+```bash
+trtexec --onnx=/path/to/model.onnx --saveEngine=/path/to/model.engine --fp16
+```
+
+测速仍可用 `python tools/benchmark/trt_benchmark.py`（按 engine 中的输出名读取，兼容 3/4/5/6 路输出）。
+
+Intel Geti / OpenVINO 仍是官方原版流程，不会自动带上分层双头；如需该路径需要另行适配。
+
 ## 主要改动文件
 
 - `ecdetseg/engine/edgecrafter/hierarchy.py`：层级映射与 `leaf_classes`
@@ -125,3 +157,6 @@ python tools/inference/torch_inf.py \
 - `ecdetseg/engine/data/dataset/hierarchy_eval.py`：物种 / 抽象类分别计算 mAP
 - `ecdetseg/tools/prepare_family_hierarchy.py`：从科映射生成分组图，或从标注生成层级文件
 - `ecdetseg/configs/ecdet/ecdet_s_hierarchical.yml`：分层训练配置
+- `ecdetseg/tools/deployment/export_onnx.py`：按 deploy 输出命名，分层模型导出抽象类头
+- `ecdetseg/tools/inference/onnx_inf.py`：ONNX 推理解析双头，并按 `leaf_classes` 展示
+- `ecdetseg/tools/inference/torch_inf.py`：PyTorch 推理与可视化

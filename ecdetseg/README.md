@@ -328,6 +328,9 @@ Additional utilities and tools can be found in the [tools](./tools/) directory:
 
   # Segmentation
   python tools/inference/onnx_inf.py -o ecseg_{SIZE}.onnx -i example.jpg
+
+  # Hierarchical detection (pass the same config used at export)
+  python tools/inference/onnx_inf.py -o model.onnx -c configs/ecdet/ecdet_s_hierarchical.yml -i example.jpg
   ```
 
 - **Export Tools**
@@ -339,5 +342,8 @@ Additional utilities and tools can be found in the [tools](./tools/) directory:
 
   # Segmentation
   python tools/deployment/export_onnx.py -c configs/ecseg/ecseg_{SIZE}.yml -r ecseg_{SIZE}.pth
+
+  # Hierarchical detection
+  python tools/deployment/export_onnx.py -c configs/ecdet/ecdet_s_hierarchical.yml -r model.pth --check --simplify
   ```
 

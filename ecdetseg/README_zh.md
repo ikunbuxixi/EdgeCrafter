@@ -323,6 +323,9 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --standalone --nproc_per_node=4 \
 
   # 分割
   python tools/inference/onnx_inf.py -o ecseg_{SIZE}.onnx -i example.jpg
+
+  # 分层检测（传入导出时用的同一份配置）
+  python tools/inference/onnx_inf.py -o model.onnx -c configs/ecdet/ecdet_s_hierarchical.yml -i example.jpg
   ```
 
 - **导出工具**
@@ -334,4 +337,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --standalone --nproc_per_node=4 \
 
   # 分割
   python tools/deployment/export_onnx.py -c configs/ecseg/ecseg_{SIZE}.yml -r ecseg_{SIZE}.pth
+
+  # 分层检测
+  python tools/deployment/export_onnx.py -c configs/ecdet/ecdet_s_hierarchical.yml -r model.pth --check --simplify
   ```

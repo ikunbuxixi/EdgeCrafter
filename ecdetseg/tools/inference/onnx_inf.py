@@ -19,7 +19,10 @@ import torchvision.transforms as T
 from PIL import Image
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
+from engine.core.yaml_utils import load_config
 from engine.data.dataset.coco_dataset import mscoco_label2name_remap80
+from engine.edgecrafter.hierarchy import display_names_from_yaml_cfg, format_hierarchical_caption
+from engine.edgecrafter.postprocessor import deploy_layout_from_names, unpack_named_deploy_outputs
 
 
 @dataclass
@@ -28,6 +31,11 @@ class Result:
     score: float
     box: np.ndarray
     mask: np.ndarray = None
+    family_label: int = None
+    family_score: float = None
+    species_name: str = None
+    family_name: str = None
+    leaf_classes: tuple = ()
 
 
 COCO_COLORS = [
@@ -115,7 +123,14 @@ def draw_to_numpy(image: Image.Image, results: list[Result], alpha: float = 0.5)
         y2 = min(im_np.shape[0] - 1, y2)
 
         cv2.rectangle(im_np, (x1, y1), (x2, y2), color_rgb, box_thickness)
-        text = f"{mscoco_label2name_remap80.get(res.label, str(res.label))} {res.score:.2f}"
+        species = res.species_name or mscoco_label2name_remap80.get(res.label, str(res.label))
+        if res.family_name or res.family_label is not None:
+            family = res.family_name or str(res.family_label)
+            text = format_hierarchical_caption(
+                family, res.family_score, species, res.score, res.leaf_classes
+            )
+        else:
+            text = f"{species} {res.score:.2f}"
         (tw, th), baseline = cv2.getTextSize(text, font, font_scale, text_thickness)
 
         text_x = x1
@@ -146,11 +161,15 @@ def draw(image: Image.Image, results: list[Result], alpha: float = 0.4):
 
 
 class ECOnnxInferencer:
-    def __init__(self, session, task, size, thresh):
+    def __init__(self, session, task, size, thresh, species_names=None, family_names=None, leaf_classes=None):
         self.session = session
         self.task = task
         self.size = size
         self.thresh = thresh
+        self.species_names = species_names or {}
+        self.family_names = family_names or {}
+        self.leaf_classes = tuple(leaf_classes or ())
+        self.output_names = [o.name for o in session.get_outputs()]
         self.transforms = self._build_transforms()
 
     def _build_transforms(self):
@@ -170,26 +189,37 @@ class ECOnnxInferencer:
             orig_size = np.array([[w, h]], dtype=np.int64)
             tensor = self.transforms(img).unsqueeze(0).numpy()
 
-            outputs = self.session.run(
+            values = self.session.run(
                 output_names=None,
                 input_feed={
                     "images": tensor,
                     "orig_target_sizes": orig_size,
                 },
             )
+            outputs, _has_family, has_masks = unpack_named_deploy_outputs(values, self.output_names)
 
-            if self.task == "segmentation":
-                labels, boxes, scores, masks = outputs
-            elif self.task == "detection":
-                labels, boxes, scores = outputs
-                masks = None
-            else:
+            if self.task not in ("segmentation", "detection"):
                 raise ValueError(f"Unsupported task: {self.task}")
+            if self.task == "segmentation" and not has_masks:
+                raise ValueError("Segmentation model did not return masks")
 
-            keep = scores[0] > self.thresh
+            labels = outputs["labels"]
+            boxes = outputs["boxes"]
+            scores = outputs["scores"]
+            family_labels = outputs.get("family_labels")
+            family_scores = outputs.get("family_scores")
+            masks = outputs.get("masks")
+
+            # Keep the box if either the species or the family score is high.
+            keep_scores = scores[0]
+            if family_scores is not None:
+                keep_scores = np.maximum(keep_scores, family_scores[0])
+            keep = keep_scores > self.thresh
             lbls = labels[0][keep]
             bxs = boxes[0][keep]
             scs = scores[0][keep]
+            fam_lbls = family_labels[0][keep] if family_labels is not None else None
+            fam_scs = family_scores[0][keep] if family_scores is not None else None
 
             results: list[Result] = []
             if masks is not None:
@@ -204,21 +234,33 @@ class ECOnnxInferencer:
                 msks = msks[keep]
 
                 for j in range(len(lbls)):
+                    fl = int(fam_lbls[j].item()) if fam_lbls is not None else None
                     results.append(
                         Result(
                             label=int(lbls[j].item()),
                             score=float(scs[j].item()),
                             box=bxs[j],
                             mask=msks[j].cpu().numpy(),
+                            family_label=fl,
+                            family_score=float(fam_scs[j].item()) if fam_scs is not None else None,
+                            species_name=self.species_names.get(int(lbls[j].item())),
+                            family_name=self.family_names.get(fl) if fl is not None else None,
+                            leaf_classes=self.leaf_classes,
                         )
                     )
             else:
                 for j in range(len(lbls)):
+                    fl = int(fam_lbls[j].item()) if fam_lbls is not None else None
                     results.append(
                         Result(
                             label=int(lbls[j].item()),
                             score=float(scs[j].item()),
                             box=bxs[j],
+                            family_label=fl,
+                            family_score=float(fam_scs[j].item()) if fam_scs is not None else None,
+                            species_name=self.species_names.get(int(lbls[j].item())),
+                            family_name=self.family_names.get(fl) if fl is not None else None,
+                            leaf_classes=self.leaf_classes,
                         )
                     )
 
@@ -369,11 +411,13 @@ def main(args):
     sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
 
     session = ort.InferenceSession(args.onnx, sess_options, providers=providers)
-    num_outputs = len(session.get_outputs())
-    task = "segmentation" if num_outputs == 4 else "detection"
+    output_names = [o.name for o in session.get_outputs()]
+    _, has_family, has_masks = deploy_layout_from_names(output_names)
+    task = "segmentation" if has_masks else "detection"
 
     print(f"Using device: {args.device}")
     print(f"ONNX Runtime device: {ort.get_device()}")
+    print(f"ONNX outputs ({len(output_names)}): {', '.join(output_names)}")
 
     input_shape = session.get_inputs()[0].shape
     if isinstance(input_shape[2], int):
@@ -382,11 +426,25 @@ def main(args):
         img_size = (640, 640)
     print(f"Model input size: {img_size}")
 
+    species_names, family_names, leaf_classes = {}, {}, ()
+    if args.config:
+        yaml_cfg = load_config(args.config)
+        species_names, family_names, leaf_classes = display_names_from_yaml_cfg(yaml_cfg, args.config)
+    elif has_family:
+        print(
+            "Warning: hierarchical ONNX outputs found but --config was not given; "
+            "labels will be numeric. Pass the same YAML used at export, e.g. "
+            "-c configs/ecdet/ecdet_s_hierarchical.yml"
+        )
+
     inferencer = ECOnnxInferencer(
         session=session,
         task=task,
         size=img_size,
         thresh=args.thresh,
+        species_names=species_names,
+        family_names=family_names,
+        leaf_classes=leaf_classes,
     )
 
     input_path = Path(args.input)
@@ -407,6 +465,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="EdgeCrafter ONNX Inference")
     parser.add_argument("--onnx", "-o", required=True, help="Path to ONNX model file")
     parser.add_argument("--input", "-i", required=True, help="Image path, image directory path, or video path")
+    parser.add_argument(
+        "-c",
+        "--config",
+        default=None,
+        help="YAML config used at export (species/coarse names and leaf_classes). Official COCO models can omit this.",
+    )
     parser.add_argument("--device", "-d", default="cuda", choices=["cuda", "cpu"], help="Device to run inference on")
     parser.add_argument("--thresh", type=float, default=0.4, help="Score threshold")
     parser.add_argument("-b", "--batch-size", type=int, default=8, help="Batch size for ONNX video inference")

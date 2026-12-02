@@ -291,5 +291,65 @@ def _reverse_lookup(mapping: Dict[int, int], species_id: int) -> Optional[int]:
     return None
 
 
+
+
+def resolve_hierarchy_path(
+    hier_file: Union[str, Path],
+    config_path: Optional[Union[str, Path]] = None,
+) -> Path:
+    """Resolve a hierarchy JSON path from cwd, the config file, or ecdetseg/."""
+    hier_file = Path(hier_file)
+    candidates = [hier_file]
+    if not hier_file.is_absolute():
+        candidates.append(Path.cwd() / hier_file)
+        if config_path:
+            cfg_dir = Path(config_path).resolve().parent
+            candidates.append(cfg_dir / hier_file)
+            candidates.append(cfg_dir / hier_file.name)
+        ecdetseg_root = Path(__file__).resolve().parents[2]
+        candidates.append(ecdetseg_root / hier_file)
+        parts = hier_file.parts
+        if parts and parts[0] == ".":
+            candidates.append(ecdetseg_root.joinpath(*parts[1:]))
+        candidates.append(ecdetseg_root / "configs" / "dataset" / hier_file.name)
+
+    seen = set()
+    unique = []
+    for cand in candidates:
+        key = str(cand)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(cand)
+        if cand.is_file():
+            return cand
+    raise FileNotFoundError(
+        f"Cannot find hierarchy file {hier_file}. Looked in: "
+        + ", ".join(str(p) for p in unique)
+    )
+
+
+def display_names_from_yaml_cfg(
+    yaml_cfg: Dict[str, Any],
+    config_path: Optional[Union[str, Path]] = None,
+) -> Tuple[Dict[int, str], Dict[int, str], Tuple[str, ...]]:
+    """Load species/coarse display names and leaf_classes from a train/export config.
+
+    ``yaml_cfg['leaf_classes']``, if set, overrides the list stored in the hierarchy file.
+    Official configs without ``hierarchy_file`` return empty name maps.
+    """
+    hier_file = yaml_cfg.get("hierarchy_file") if yaml_cfg else None
+    leaves_cfg = (yaml_cfg or {}).get("leaf_classes")
+    if not hier_file:
+        return {}, {}, tuple(leaves_cfg or ())
+    hier = Hierarchy.from_file(resolve_hierarchy_path(hier_file, config_path))
+    leaves = leaves_cfg if leaves_cfg is not None else hier.leaf_classes
+    return (
+        {i: n for i, n in enumerate(hier.species)},
+        {i: n for i, n in enumerate(hier.families)},
+        tuple(leaves),
+    )
+
+
 def load_hierarchy(path: Union[str, Path]) -> Hierarchy:
     return Hierarchy.from_file(path)
