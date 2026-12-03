@@ -19,10 +19,19 @@ import torchvision.transforms as T
 from PIL import Image
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from engine.core import YAMLConfig
 from engine.data.dataset.coco_dataset import mscoco_label2name_remap80
 from engine.edgecrafter.hierarchy import display_names_from_yaml_cfg, format_hierarchical_caption
 from engine.edgecrafter.postprocessor import unpack_deploy_outputs
+from vis_paths import (
+    IMAGE_EXTS,
+    assert_output_outside_input,
+    collect_image_paths,
+    require_output_for_directory,
+    resolve_image_output_path,
+    resolve_video_output_path,
+)
 
 
 @dataclass
@@ -36,6 +45,7 @@ class Result:
     species_name: str = None
     family_name: str = None
     leaf_classes: tuple = ()
+    fallback_species: tuple = ()
 
 
 COCO_COLORS = [
@@ -57,7 +67,6 @@ COCO_COLORS = [
     (64, 128, 192), (128, 64, 192), (192, 128, 192), (128, 192, 192), (192, 192, 128),
 ]
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 _BOUNDARY_KERNEL_CACHE: dict[int, np.ndarray] = {}
 
 
@@ -129,7 +138,12 @@ def draw_to_numpy(image: Image.Image, results: list[Result], alpha: float = 0.5)
         if res.family_name or res.family_label is not None:
             family = res.family_name or str(res.family_label)
             text = format_hierarchical_caption(
-                family, res.family_score, species, res.score, res.leaf_classes
+                family,
+                res.family_score,
+                species,
+                res.score,
+                res.leaf_classes,
+                fallback_species=res.fallback_species,
             )
         else:
             text = f"{species} {res.score:.2f}"
@@ -163,7 +177,18 @@ def draw(image: Image.Image, results: list[Result], alpha: float = 0.4):
 
 
 class ECInferencer:
-    def __init__(self, model, task, device, size, thresh, species_names=None, family_names=None, leaf_classes=None):
+    def __init__(
+        self,
+        model,
+        task,
+        device,
+        size,
+        thresh,
+        species_names=None,
+        family_names=None,
+        leaf_classes=None,
+        fallback_species=None,
+    ):
         self.model = model
         self.task = task
         self.device = device
@@ -172,6 +197,7 @@ class ECInferencer:
         self.species_names = species_names or {}
         self.family_names = family_names or {}
         self.leaf_classes = tuple(leaf_classes or ())
+        self.fallback_species = tuple(fallback_species or ())
         self.transforms = self._build_transforms()
 
     def _build_transforms(self):
@@ -240,6 +266,7 @@ class ECInferencer:
                         species_name=self.species_names.get(int(lbls[j].item())),
                         family_name=self.family_names.get(fl) if fl is not None else None,
                         leaf_classes=self.leaf_classes,
+                        fallback_species=self.fallback_species,
                     )
                 )
         else:
@@ -255,6 +282,7 @@ class ECInferencer:
                         species_name=self.species_names.get(int(lbls[j].item())),
                         family_name=self.family_names.get(fl) if fl is not None else None,
                         leaf_classes=self.leaf_classes,
+                        fallback_species=self.fallback_species,
                     )
                 )
         return results
@@ -285,29 +313,35 @@ class VideoReader(threading.Thread):
             self.q.get()
 
 
-def process_image(inferencer: ECInferencer, path: Path):
+def process_image(inferencer: ECInferencer, path: Path, output_path: Path):
     image = Image.open(path).convert("RGB")
     results = inferencer.infer(image)
     image = draw(image, results)
 
-    output_path = path.with_stem(f"{path.stem}_torch_inference")
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     image.save(output_path, quality=95, subsampling=0)
     print(f"Saved result to {output_path}")
     print(f"Detected {len(results)} instances")
 
 
-def process_image_dir(inferencer: ECInferencer, dir_path: Path):
-    image_paths = sorted([p for p in dir_path.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS])
+def process_image_dir(inferencer: ECInferencer, dir_path: Path, output_dir: Path):
+    output_dir = Path(output_dir)
+    assert_output_outside_input(dir_path, output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    image_paths = collect_image_paths(dir_path)
     if not image_paths:
         raise ValueError(f"No image files found in directory: {dir_path}")
 
     print(f"Found {len(image_paths)} images in {dir_path}")
     for idx, img_path in enumerate(image_paths, start=1):
-        print(f"[{idx}/{len(image_paths)}] Processing {img_path.name}")
-        process_image(inferencer, img_path)
+        rel = img_path.relative_to(dir_path)
+        print(f"[{idx}/{len(image_paths)}] Processing {rel}")
+        out_path = resolve_image_output_path(img_path, output_dir, input_root=dir_path)
+        process_image(inferencer, img_path, out_path)
 
 
-def process_video(inferencer: ECInferencer, path: Path, num_workers: int = 4):
+def process_video(inferencer: ECInferencer, path: Path, num_workers: int = 4, output: Path | None = None):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise RuntimeError(f"Failed to open video: {path}")
@@ -317,7 +351,8 @@ def process_video(inferencer: ECInferencer, path: Path, num_workers: int = 4):
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-    output_path = path.with_stem(f"{path.stem}_torch_inference")
+    output_path = resolve_video_output_path(path, output, default_suffix="_torch_inference")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
     if not out.isOpened():
@@ -407,13 +442,23 @@ def build_model(config_path: str, resume_path: str, device: torch.device):
     model = Model().to(device)
     model.eval()
 
-    species_names, family_names, leaf_classes = _hierarchy_names(cfg.yaml_cfg, config_path)
-    return model, cfg.yaml_cfg["eval_spatial_size"], cfg.yaml_cfg["task"], species_names, family_names, leaf_classes
+    species_names, family_names, leaf_classes, fallback_species = _hierarchy_names(cfg.yaml_cfg, config_path)
+    return (
+        model,
+        cfg.yaml_cfg["eval_spatial_size"],
+        cfg.yaml_cfg["task"],
+        species_names,
+        family_names,
+        leaf_classes,
+        fallback_species,
+    )
 
 
 def main(args):
     device = torch.device(args.device)
-    model, img_size, task, species_names, family_names, leaf_classes = build_model(args.config, args.resume, device)
+    model, img_size, task, species_names, family_names, leaf_classes, fallback_species = build_model(
+        args.config, args.resume, device
+    )
 
     inferencer = ECInferencer(
         model=model,
@@ -424,18 +469,25 @@ def main(args):
         species_names=species_names,
         family_names=family_names,
         leaf_classes=leaf_classes,
+        fallback_species=fallback_species,
     )
 
     input_path = Path(args.input)
     if not input_path.exists():
         raise FileNotFoundError(f"Input path does not exist: {input_path}")
 
+    output = Path(args.output) if args.output else None
     if input_path.is_dir():
-        process_image_dir(inferencer, input_path)
+        output_dir = require_output_for_directory(input_path, output)
+        process_image_dir(inferencer, input_path, output_dir)
     elif input_path.suffix.lower() in IMAGE_EXTS:
-        process_image(inferencer, input_path)
+        process_image(
+            inferencer,
+            input_path,
+            resolve_image_output_path(input_path, output, default_suffix="_torch_inference"),
+        )
     else:
-        process_video(inferencer, input_path, num_workers=args.num_workers)
+        process_video(inferencer, input_path, num_workers=args.num_workers, output=output)
 
 
 if __name__ == "__main__":
@@ -445,6 +497,15 @@ if __name__ == "__main__":
     parser.add_argument("-c", "--config", required=True)
     parser.add_argument("-r", "--resume", required=True)
     parser.add_argument("-i", "--input", required=True, help="Image path, image directory path, or video path")
+    parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output file or directory for visualizations. Required when -i is a folder of images; "
+             "subfolder structure is preserved and original filenames are kept. "
+             "For a single image or video, may be a file path or a directory. "
+             "If omitted for a single file, a *_torch_inference copy is written beside the source.",
+    )
     parser.add_argument(
         "-d",
         "--device",

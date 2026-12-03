@@ -1,25 +1,32 @@
 task: detection
 
 # Fill these with your local COCO-format wildlife paths before training.
-# Annotations should include every species plus a single category named 人.
+# Annotations should include every species plus categories named 人 and 其他.
 # Species names must match ecdetseg/configs/dataset/wildlife_group_map.json.
+# 其他 is a species that maps to coarse class 兽; it is listed in fallback_species
+# so inference shows only 兽, not 「兽 / 其他」. Coarse classes are only 鸟 / 兽 / 人.
 # After filling ann_file, regenerate hierarchy.json so category_id aligns
-# (required once 人 is in the dataset, and again if you change leaf_classes):
+# (required once 人/其他 are in the dataset, and again if you change leaf_classes
+# or fallback_species). If a 4-class hierarchy (鸟/兽/人/其他) was generated earlier,
+# you must regenerate it with this command before training:
 #   python tools/prepare_family_hierarchy.py \
 #       --group-map configs/dataset/wildlife_group_map.json \
 #       --annotations /data/yourdataset/train/train.json \
+#       --coarse-order 鸟,兽,人 \
 #       --output configs/dataset/wildlife_hierarchy.json
 # The bundled wildlife_hierarchy.json has no category_id mapping; do not train on it as-is.
 # wildlife_family_map.json is kept only as the 35-family reference used to build the group map.
 
 hierarchy_file: ./configs/dataset/wildlife_hierarchy.json
-num_classes: 180
+num_classes: 59
 num_coarse_classes: 3
-# Optional override of hierarchy.json leaf_classes. If omitted, the JSON list is used.
-# Current leaf: 人 (inference shows only 人). To also treat 鸟 as a leaf later, add it to
-# leaf_classes in the group map / hierarchy, regenerate this json, update num_classes
-# if you collapse bird species into a single 鸟 category, and retrain.
+# Optional overrides of hierarchy.json. If omitted, the JSON lists are used.
+# Current leaf: 人 (inference shows only 人). Species in fallback_species (其他)
+# fall back to their coarse class (兽). To also treat 鸟 as a leaf later, add it
+# to leaf_classes in the group map / hierarchy, regenerate this json, update
+# num_classes if you collapse bird species into a single 鸟 category, and retrain.
 leaf_classes: ['人']
+fallback_species: ['其他']
 remap_mscoco_category: False
 
 evaluator:

@@ -19,10 +19,19 @@ import torchvision.transforms as T
 from PIL import Image
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from engine.core.yaml_utils import load_config
 from engine.data.dataset.coco_dataset import mscoco_label2name_remap80
 from engine.edgecrafter.hierarchy import display_names_from_yaml_cfg, format_hierarchical_caption
 from engine.edgecrafter.postprocessor import deploy_layout_from_names, unpack_named_deploy_outputs
+from vis_paths import (
+    IMAGE_EXTS,
+    assert_output_outside_input,
+    collect_image_paths,
+    require_output_for_directory,
+    resolve_image_output_path,
+    resolve_video_output_path,
+)
 
 
 @dataclass
@@ -36,6 +45,7 @@ class Result:
     species_name: str = None
     family_name: str = None
     leaf_classes: tuple = ()
+    fallback_species: tuple = ()
 
 
 COCO_COLORS = [
@@ -57,7 +67,6 @@ COCO_COLORS = [
     (64, 128, 192), (128, 64, 192), (192, 128, 192), (128, 192, 192), (192, 192, 128),
 ]
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 _BOUNDARY_KERNEL_CACHE: dict[int, np.ndarray] = {}
 
 
@@ -127,7 +136,12 @@ def draw_to_numpy(image: Image.Image, results: list[Result], alpha: float = 0.5)
         if res.family_name or res.family_label is not None:
             family = res.family_name or str(res.family_label)
             text = format_hierarchical_caption(
-                family, res.family_score, species, res.score, res.leaf_classes
+                family,
+                res.family_score,
+                species,
+                res.score,
+                res.leaf_classes,
+                fallback_species=res.fallback_species,
             )
         else:
             text = f"{species} {res.score:.2f}"
@@ -161,7 +175,17 @@ def draw(image: Image.Image, results: list[Result], alpha: float = 0.4):
 
 
 class ECOnnxInferencer:
-    def __init__(self, session, task, size, thresh, species_names=None, family_names=None, leaf_classes=None):
+    def __init__(
+        self,
+        session,
+        task,
+        size,
+        thresh,
+        species_names=None,
+        family_names=None,
+        leaf_classes=None,
+        fallback_species=None,
+    ):
         self.session = session
         self.task = task
         self.size = size
@@ -169,6 +193,7 @@ class ECOnnxInferencer:
         self.species_names = species_names or {}
         self.family_names = family_names or {}
         self.leaf_classes = tuple(leaf_classes or ())
+        self.fallback_species = tuple(fallback_species or ())
         self.output_names = [o.name for o in session.get_outputs()]
         self.transforms = self._build_transforms()
 
@@ -246,6 +271,7 @@ class ECOnnxInferencer:
                             species_name=self.species_names.get(int(lbls[j].item())),
                             family_name=self.family_names.get(fl) if fl is not None else None,
                             leaf_classes=self.leaf_classes,
+                        fallback_species=self.fallback_species,
                         )
                     )
             else:
@@ -261,6 +287,7 @@ class ECOnnxInferencer:
                             species_name=self.species_names.get(int(lbls[j].item())),
                             family_name=self.family_names.get(fl) if fl is not None else None,
                             leaf_classes=self.leaf_classes,
+                        fallback_species=self.fallback_species,
                         )
                     )
 
@@ -296,29 +323,41 @@ class VideoReader(threading.Thread):
             self.q.get()
 
 
-def process_image(inferencer: ECOnnxInferencer, path: Path):
+def process_image(inferencer: ECOnnxInferencer, path: Path, output_path: Path):
     image = Image.open(path).convert("RGB")
     results = inferencer.infer(image)
     image = draw(image, results)
 
-    output_path = path.with_stem(f"{path.stem}_onnx_inference")
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     image.save(output_path, quality=95, subsampling=0)
     print(f"Saved result to {output_path}")
     print(f"Detected {len(results)} instances")
 
 
-def process_image_dir(inferencer: ECOnnxInferencer, dir_path: Path):
-    image_paths = sorted([p for p in dir_path.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS])
+def process_image_dir(inferencer: ECOnnxInferencer, dir_path: Path, output_dir: Path):
+    output_dir = Path(output_dir)
+    assert_output_outside_input(dir_path, output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    image_paths = collect_image_paths(dir_path)
     if not image_paths:
         raise ValueError(f"No image files found in directory: {dir_path}")
 
     print(f"Found {len(image_paths)} images in {dir_path}")
     for idx, img_path in enumerate(image_paths, start=1):
-        print(f"[{idx}/{len(image_paths)}] Processing {img_path.name}")
-        process_image(inferencer, img_path)
+        rel = img_path.relative_to(dir_path)
+        print(f"[{idx}/{len(image_paths)}] Processing {rel}")
+        out_path = resolve_image_output_path(img_path, output_dir, input_root=dir_path)
+        process_image(inferencer, img_path, out_path)
 
 
-def process_video(inferencer: ECOnnxInferencer, path: Path, batch_size: int = 8, num_workers: int = 4):
+def process_video(
+    inferencer: ECOnnxInferencer,
+    path: Path,
+    batch_size: int = 8,
+    num_workers: int = 4,
+    output: Path | None = None,
+):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise RuntimeError(f"Failed to open video: {path}")
@@ -328,7 +367,8 @@ def process_video(inferencer: ECOnnxInferencer, path: Path, batch_size: int = 8,
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-    output_path = path.with_stem(f"{path.stem}_onnx_inference")
+    output_path = resolve_video_output_path(path, output, default_suffix="_onnx_inference")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
     if not out.isOpened():
@@ -426,10 +466,12 @@ def main(args):
         img_size = (640, 640)
     print(f"Model input size: {img_size}")
 
-    species_names, family_names, leaf_classes = {}, {}, ()
+    species_names, family_names, leaf_classes, fallback_species = {}, {}, (), ()
     if args.config:
         yaml_cfg = load_config(args.config)
-        species_names, family_names, leaf_classes = display_names_from_yaml_cfg(yaml_cfg, args.config)
+        species_names, family_names, leaf_classes, fallback_species = display_names_from_yaml_cfg(
+            yaml_cfg, args.config
+        )
     elif has_family:
         print(
             "Warning: hierarchical ONNX outputs found but --config was not given; "
@@ -445,18 +487,31 @@ def main(args):
         species_names=species_names,
         family_names=family_names,
         leaf_classes=leaf_classes,
+        fallback_species=fallback_species,
     )
 
     input_path = Path(args.input)
     if not input_path.exists():
         raise FileNotFoundError(f"Input path does not exist: {input_path}")
 
+    output = Path(args.output) if args.output else None
     if input_path.is_dir():
-        process_image_dir(inferencer, input_path)
+        output_dir = require_output_for_directory(input_path, output, flag="--output")
+        process_image_dir(inferencer, input_path, output_dir)
     elif input_path.suffix.lower() in IMAGE_EXTS:
-        process_image(inferencer, input_path)
+        process_image(
+            inferencer,
+            input_path,
+            resolve_image_output_path(input_path, output, default_suffix="_onnx_inference"),
+        )
     else:
-        process_video(inferencer, input_path, batch_size=args.batch_size, num_workers=args.num_workers)
+        process_video(
+            inferencer,
+            input_path,
+            batch_size=args.batch_size,
+            num_workers=args.num_workers,
+            output=output,
+        )
 
 
 if __name__ == "__main__":
@@ -465,6 +520,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="EdgeCrafter ONNX Inference")
     parser.add_argument("--onnx", "-o", required=True, help="Path to ONNX model file")
     parser.add_argument("--input", "-i", required=True, help="Image path, image directory path, or video path")
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="Output file or directory for visualizations. Required when -i is a folder of images; "
+             "subfolder structure is preserved and original filenames are kept. "
+             "For a single image or video, may be a file path or a directory. "
+             "If omitted for a single file, a *_onnx_inference copy is written beside the source. "
+             "(-o is reserved for --onnx.)",
+    )
     parser.add_argument(
         "-c",
         "--config",

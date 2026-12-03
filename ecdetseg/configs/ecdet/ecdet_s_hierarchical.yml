@@ -27,12 +27,14 @@ ECTransformer:
   num_layers: 4
   eval_idx: -1
 
-# Species is the primary head (179 wildlife species + 人). Coarse head is 鸟 / 兽 / 人.
-# leaf_classes comes from hierarchy.json (currently [人]); yaml may override.
-num_classes: 180
+# Species is the primary head (37 beasts + 20 birds + 人 + 其他 = 59).
+# Coarse head is 鸟 / 兽 / 人 (其他 maps to 兽 and is listed in fallback_species).
+# leaf_classes / fallback_species come from hierarchy.json; yaml may override.
+num_classes: 59
 num_coarse_classes: 3
 hierarchy_file: ./configs/dataset/wildlife_hierarchy.json
 leaf_classes: ['人']
+fallback_species: ['其他']
 
 ECCriterion:
   weight_dict: {loss_mal: 1, loss_mal_coarse: 1, loss_consistency: 0.2, loss_bbox: 5, loss_giou: 2, loss_fgl: 0.15, loss_ddf: 1.5}

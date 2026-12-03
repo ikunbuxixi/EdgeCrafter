@@ -178,12 +178,13 @@ We thank the authors of the following open-source projects that made this work p
 
 ## Hierarchical Detection (Species + Abstract Class)
 
-This fork adds hierarchical detection on official ECDet: each box outputs a coarse abstract label (鸟 / 兽 / 人) and a fine species label. Person is a leaf class listed in `leaf_classes` (inference shows only 人). The official single-label path is unchanged when the hierarchy is not enabled. See [HIERARCHICAL.md](./HIERARCHICAL.md) (Chinese) for usage, including ONNX export and TensorRT edge inference. Official 3-output (or 4-output with masks) export is unchanged.
+This fork adds hierarchical detection on official ECDet: each box outputs a coarse abstract label (鸟 / 兽 / 人) and a fine species label. Person is a leaf class listed in `leaf_classes` (inference shows only 人). The species 其他 is listed in `fallback_species` and is visualized only as 兽. The official single-label path is unchanged when the hierarchy is not enabled. See [HIERARCHICAL.md](./HIERARCHICAL.md) (Chinese) for usage, including batch folder visualization, ONNX export, and TensorRT edge inference. Official 3-output (or 4-output with masks) export is unchanged.
 
 ```bash
 cd ecdetseg
-python tools/deployment/export_onnx.py -c configs/ecdet/ecdet_s_hierarchical.yml -r /path/to/model.pth --check --simplify
-python tools/inference/onnx_inf.py -o /path/to/model.onnx -c configs/ecdet/ecdet_s_hierarchical.yml -i path/to/image.jpg
+python tools/inference/torch_inf.py -c configs/ecdet/ecdet_x_hierarchical.yml -r /path/to/model.pth -i /path/to/images -o /path/to/vis_out
+python tools/deployment/export_onnx.py -c configs/ecdet/ecdet_x_hierarchical.yml -r /path/to/model.pth --check --simplify
+python tools/inference/onnx_inf.py -o /path/to/model.onnx -c configs/ecdet/ecdet_x_hierarchical.yml -i /path/to/images --output /path/to/vis_out
 trtexec --onnx=/path/to/model.onnx --saveEngine=/path/to/model.engine --fp16
 ```
 

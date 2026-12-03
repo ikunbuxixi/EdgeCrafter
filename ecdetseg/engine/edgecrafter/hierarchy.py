@@ -45,22 +45,43 @@ def normalize_leaf_classes(
     return out
 
 
+FALLBACK_SPECIES_KEYS = ("fallback_species", "unknown_species")
+
+
+def extract_fallback_species(obj: Any) -> List[str]:
+    """Read ``fallback_species`` or ``unknown_species`` from a map, hierarchy, or yaml dict."""
+    if not isinstance(obj, dict):
+        return []
+    for key in FALLBACK_SPECIES_KEYS:
+        if key in obj and obj[key] is not None:
+            return normalize_leaf_classes(obj[key])
+    return []
+
+
 def format_hierarchical_caption(
     coarse_name: Optional[str],
     coarse_score: Optional[float],
     species_name: Optional[str],
     species_score: Optional[float],
     leaf_classes: Optional[Sequence[str]] = None,
+    fallback_species: Optional[Sequence[str]] = None,
 ) -> str:
     """Visualization text for a hierarchical detection.
 
-    If the coarse class is listed in ``leaf_classes``, return only ``抽象类 分数``.
-    Otherwise return ``抽象类 分数 / 物种 分数``.
+    If the predicted species is listed in ``fallback_species`` (e.g. 其他),
+    return only ``抽象类 分数`` (typically ``兽 0.91``), never the fallback name.
+    If the coarse class is listed in ``leaf_classes`` (e.g. 人), return only
+    ``抽象类 分数``. Otherwise return ``抽象类 分数 / 物种 分数``.
     """
     def _fmt(score: Optional[float]) -> str:
         return f"{score:.2f}" if score is not None else "-"
 
     leaves = set(leaf_classes or ())
+    fallbacks = set(fallback_species or ())
+    if species_name in fallbacks:
+        score = coarse_score if coarse_score is not None else species_score
+        name = coarse_name or ""
+        return f"{name} {_fmt(score)}".strip()
     if coarse_name in leaves:
         score = coarse_score if coarse_score is not None else species_score
         return f"{coarse_name} {_fmt(score)}"
@@ -102,9 +123,14 @@ class Hierarchy:
     data-driven — currently ``["人"]``, but 鸟 can be added later by editing
     the map and regenerating hierarchy.json.
 
+    ``fallback_species`` (alias ``unknown_species``) lists fine species that
+    should be visualized as their coarse class only. The current map uses
+    ``["其他"]`` mapped to 兽, so inference shows ``兽 分数``, not
+    ``兽 / 其他`` and not the word 其他.
+
     Supported files:
     - Simple map: ``{"黄鼬 Mustela sibirica": "兽", "人": "人", ...}``
-    - Structured map: ``{"leaf_classes": ["人"], "map": {...}}``
+    - Structured map: ``{"leaf_classes": ["人"], "fallback_species": ["其他"], "map": {...}}``
     - Prepared hierarchy.json produced by ``tools/prepare_family_hierarchy.py``
     """
 
@@ -117,6 +143,7 @@ class Hierarchy:
         species_name_to_id: Optional[Dict[str, int]] = None,
         source: Optional[str] = None,
         leaf_classes: Optional[Sequence[str]] = None,
+        fallback_species: Optional[Sequence[str]] = None,
     ) -> None:
         self.families = list(families)
         self.species = list(species)
@@ -127,6 +154,7 @@ class Hierarchy:
         self.species_name_to_id = {str(k): int(v) for k, v in (species_name_to_id or {n: i for i, n in enumerate(self.species)}).items()}
         self.source = source
         self.leaf_classes = normalize_leaf_classes(leaf_classes, self.families)
+        self.fallback_species = normalize_leaf_classes(fallback_species, self.species)
 
     @property
     def num_species(self) -> int:
@@ -175,6 +203,7 @@ class Hierarchy:
             "category_id_to_species": {str(k): v for k, v in self.category_id_to_species.items()},
             "species_name_to_id": self.species_name_to_id,
             "leaf_classes": list(self.leaf_classes),
+            "fallback_species": list(self.fallback_species),
         }
 
     @classmethod
@@ -189,7 +218,12 @@ class Hierarchy:
             except ValueError:
                 name_map, leaves = None, None
             if name_map is not None and name_map and all(isinstance(v, str) for v in name_map.values()):
-                return cls.from_name_map(name_map, source=str(path), leaf_classes=leaves)
+                return cls.from_name_map(
+                    name_map,
+                    source=str(path),
+                    leaf_classes=leaves,
+                    fallback_species=extract_fallback_species(data),
+                )
         raise ValueError(f"Unsupported hierarchy file format: {path}")
 
     @classmethod
@@ -242,6 +276,7 @@ class Hierarchy:
             species_name_to_id=species_name_to_id,
             source=source,
             leaf_classes=data.get("leaf_classes"),
+            fallback_species=extract_fallback_species(data),
         )
 
     @classmethod
@@ -251,6 +286,7 @@ class Hierarchy:
         source: Optional[str] = None,
         family_order: Optional[Sequence[str]] = None,
         leaf_classes: Optional[Sequence[str]] = None,
+        fallback_species: Optional[Sequence[str]] = None,
     ) -> "Hierarchy":
         species = list(name_map.keys())
         families = resolve_coarse_names(set(name_map.values()), explicit_order=family_order)
@@ -264,12 +300,14 @@ class Hierarchy:
             species_name_to_id=species_name_to_id,
             source=source,
             leaf_classes=leaf_classes,
+            fallback_species=fallback_species,
         )
 
     def to_prepared_dict(self) -> Dict[str, Any]:
         return {
             "families": self.families,
             "leaf_classes": list(self.leaf_classes),
+            "fallback_species": list(self.fallback_species),
             "species": [
                 {
                     "name": name,
@@ -332,22 +370,30 @@ def resolve_hierarchy_path(
 def display_names_from_yaml_cfg(
     yaml_cfg: Dict[str, Any],
     config_path: Optional[Union[str, Path]] = None,
-) -> Tuple[Dict[int, str], Dict[int, str], Tuple[str, ...]]:
-    """Load species/coarse display names and leaf_classes from a train/export config.
+) -> Tuple[Dict[int, str], Dict[int, str], Tuple[str, ...], Tuple[str, ...]]:
+    """Load species/coarse display names, leaf_classes, and fallback_species.
 
-    ``yaml_cfg['leaf_classes']``, if set, overrides the list stored in the hierarchy file.
-    Official configs without ``hierarchy_file`` return empty name maps.
+    ``yaml_cfg['leaf_classes']`` and ``yaml_cfg['fallback_species']`` (or
+    ``unknown_species``), if set, override the lists stored in the hierarchy file.
+    Official configs without ``hierarchy_file`` return empty name maps and empty
+    fallback/leaf lists unless those keys are set in the yaml itself.
     """
-    hier_file = yaml_cfg.get("hierarchy_file") if yaml_cfg else None
-    leaves_cfg = (yaml_cfg or {}).get("leaf_classes")
+    yaml_cfg = yaml_cfg or {}
+    hier_file = yaml_cfg.get("hierarchy_file")
+    leaves_cfg = yaml_cfg.get("leaf_classes")
+    fallback_cfg = yaml_cfg.get("fallback_species")
+    if fallback_cfg is None:
+        fallback_cfg = yaml_cfg.get("unknown_species")
     if not hier_file:
-        return {}, {}, tuple(leaves_cfg or ())
+        return {}, {}, tuple(leaves_cfg or ()), tuple(fallback_cfg or ())
     hier = Hierarchy.from_file(resolve_hierarchy_path(hier_file, config_path))
     leaves = leaves_cfg if leaves_cfg is not None else hier.leaf_classes
+    fallback = fallback_cfg if fallback_cfg is not None else hier.fallback_species
     return (
         {i: n for i, n in enumerate(hier.species)},
         {i: n for i, n in enumerate(hier.families)},
         tuple(leaves),
+        tuple(fallback),
     )
 
 
