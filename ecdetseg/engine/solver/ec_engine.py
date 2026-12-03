@@ -153,6 +153,8 @@ def evaluate(model: torch.nn.Module, criterion: torch.nn.Module, postprocessor, 
         res = {target['image_id'].item(): output for target, output in zip(targets, results)}
         if coco_evaluator is not None:
             coco_evaluator.update(res)
+            if hasattr(coco_evaluator, "update_open_set"):
+                coco_evaluator.update_open_set(res, targets)
 
     # gather the stats from all processes
     metric_logger.synchronize_between_processes()

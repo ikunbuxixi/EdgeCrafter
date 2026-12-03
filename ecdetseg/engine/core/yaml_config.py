@@ -115,11 +115,17 @@ class YAMLConfig(BaseConfig):
                 if not hier_file:
                     raise ValueError('HierarchicalCocoEvaluator requires hierarchy_file')
                 ev_cfg = self.yaml_cfg['evaluator']
+                fallback = self.yaml_cfg.get('fallback_species')
+                if fallback is None:
+                    fallback = self.yaml_cfg.get('unknown_species')
+                if fallback is None:
+                    fallback = ev_cfg.get('fallback_species', ev_cfg.get('unknown_species'))
                 self._evaluator = HierarchicalCocoEvaluator(
                     coco_gt=base_ds,
                     hierarchy=Hierarchy.from_file(hier_file),
                     iou_types=tuple(ev_cfg.get('iou_types', ['bbox'])),
                     verbose=ev_cfg.get('verbose', False),
+                    fallback_species=fallback,
                 )
             else:
                 raise NotImplementedError(f"{ev_type}")

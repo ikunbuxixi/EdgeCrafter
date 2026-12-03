@@ -85,7 +85,11 @@ class PostProcessor(nn.Module):
         'num_classes',
         'use_focal_loss',
         'num_top_queries',
-        'remap_mscoco_category'
+        'remap_mscoco_category',
+        'hierarchy_file',
+        'fallback_species',
+        'known_species_thresh',
+        'num_coarse_classes',
     ]
 
     def __init__(
@@ -93,7 +97,13 @@ class PostProcessor(nn.Module):
         num_classes=80,
         use_focal_loss=True,
         num_top_queries=300,
-        remap_mscoco_category=False
+        remap_mscoco_category=False,
+        hierarchy_file=None,
+        fallback_species=None,
+        fallback_species_ids=None,
+        known_species_thresh=0.5,
+        num_coarse_classes=0,
+        species_to_family=None,
     ) -> None:
         super().__init__()
         self.use_focal_loss = use_focal_loss
@@ -101,6 +111,18 @@ class PostProcessor(nn.Module):
         self.num_classes = int(num_classes)
         self.remap_mscoco_category = remap_mscoco_category
         self.deploy_mode = False
+        self.known_species_thresh = float(known_species_thresh) if known_species_thresh is not None else 0.5
+        from .openset import resolve_openset_state, species_to_family_index
+        hier, self.fallback_species_ids, self.openset_enabled = resolve_openset_state(
+            hierarchy_file=hierarchy_file,
+            fallback_species=fallback_species,
+            fallback_species_ids=fallback_species_ids,
+            num_coarse_classes=num_coarse_classes,
+        )
+        if species_to_family is not None:
+            self.species_to_family = [int(x) for x in species_to_family]
+        else:
+            self.species_to_family = species_to_family_index(hier, self.num_classes)
 
     def extra_repr(self) -> str:
         return f'use_focal_loss={self.use_focal_loss}, num_classes={self.num_classes}, num_top_queries={self.num_top_queries}'
@@ -131,8 +153,21 @@ class PostProcessor(nn.Module):
                 if species_prob.shape[-1] == self.num_classes + 1:
                     species_prob = species_prob[:, :, :-1]
                 family_prob = F.softmax(coarse_logits, dim=-1)
-            species_scores, labels = species_prob.max(dim=-1)
             family_scores, family_labels = family_prob.max(dim=-1)
+            if self.openset_enabled:
+                # Do not wait for argmax to land on the fallback class. Mask it,
+                # then keep a known species only when it clears known_species_thresh
+                # and agrees with the predicted coarse class.
+                from .openset import apply_known_species_decision
+                labels, species_scores, _accepted = apply_known_species_decision(
+                    species_prob,
+                    family_labels,
+                    self.fallback_species_ids,
+                    self.species_to_family,
+                    self.known_species_thresh,
+                )
+            else:
+                species_scores, labels = species_prob.max(dim=-1)
             rank_scores = torch.maximum(species_scores, family_scores)
             k = min(self.num_top_queries, rank_scores.shape[1])
             _, index = torch.topk(rank_scores, k, dim=-1)

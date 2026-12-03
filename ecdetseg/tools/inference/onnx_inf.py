@@ -22,7 +22,14 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from engine.core.yaml_utils import load_config
 from engine.data.dataset.coco_dataset import mscoco_label2name_remap80
-from engine.edgecrafter.hierarchy import display_names_from_yaml_cfg, format_hierarchical_caption
+from engine.edgecrafter.hierarchy import (
+    display_names_from_yaml_cfg,
+    format_hierarchical_caption,
+    known_species_thresh_from_yaml_cfg,
+    species_agrees_with_family_name,
+    species_to_family_name_map_from_yaml_cfg,
+)
+from engine.edgecrafter.openset import DEFAULT_KNOWN_SPECIES_THRESH
 from engine.edgecrafter.postprocessor import deploy_layout_from_names, unpack_named_deploy_outputs
 from vis_paths import (
     IMAGE_EXTS,
@@ -46,6 +53,8 @@ class Result:
     family_name: str = None
     leaf_classes: tuple = ()
     fallback_species: tuple = ()
+    known_species_thresh: float = None
+    species_to_family_name: dict = None
 
 
 COCO_COLORS = [
@@ -142,6 +151,10 @@ def draw_to_numpy(image: Image.Image, results: list[Result], alpha: float = 0.5)
                 res.score,
                 res.leaf_classes,
                 fallback_species=res.fallback_species,
+                known_species_thresh=res.known_species_thresh,
+                species_agrees_with_coarse=species_agrees_with_family_name(
+                    species, family, res.species_to_family_name
+                ),
             )
         else:
             text = f"{species} {res.score:.2f}"
@@ -185,6 +198,8 @@ class ECOnnxInferencer:
         family_names=None,
         leaf_classes=None,
         fallback_species=None,
+        known_species_thresh=None,
+        species_to_family_name=None,
     ):
         self.session = session
         self.task = task
@@ -194,6 +209,8 @@ class ECOnnxInferencer:
         self.family_names = family_names or {}
         self.leaf_classes = tuple(leaf_classes or ())
         self.fallback_species = tuple(fallback_species or ())
+        self.known_species_thresh = known_species_thresh
+        self.species_to_family_name = species_to_family_name or {}
         self.output_names = [o.name for o in session.get_outputs()]
         self.transforms = self._build_transforms()
 
@@ -272,6 +289,8 @@ class ECOnnxInferencer:
                             family_name=self.family_names.get(fl) if fl is not None else None,
                             leaf_classes=self.leaf_classes,
                         fallback_species=self.fallback_species,
+                        known_species_thresh=self.known_species_thresh,
+                        species_to_family_name=self.species_to_family_name,
                         )
                     )
             else:
@@ -288,6 +307,8 @@ class ECOnnxInferencer:
                             family_name=self.family_names.get(fl) if fl is not None else None,
                             leaf_classes=self.leaf_classes,
                         fallback_species=self.fallback_species,
+                        known_species_thresh=self.known_species_thresh,
+                        species_to_family_name=self.species_to_family_name,
                         )
                     )
 
@@ -467,11 +488,17 @@ def main(args):
     print(f"Model input size: {img_size}")
 
     species_names, family_names, leaf_classes, fallback_species = {}, {}, (), ()
+    species_to_family_name = {}
+    yaml_thresh = None
     if args.config:
         yaml_cfg = load_config(args.config)
         species_names, family_names, leaf_classes, fallback_species = display_names_from_yaml_cfg(
             yaml_cfg, args.config
         )
+        species_to_family_name = species_to_family_name_map_from_yaml_cfg(yaml_cfg, args.config)
+        yaml_thresh = known_species_thresh_from_yaml_cfg(yaml_cfg)
+        if fallback_species and yaml_thresh is None:
+            yaml_thresh = DEFAULT_KNOWN_SPECIES_THRESH
     elif has_family:
         print(
             "Warning: hierarchical ONNX outputs found but --config was not given; "
@@ -488,6 +515,8 @@ def main(args):
         family_names=family_names,
         leaf_classes=leaf_classes,
         fallback_species=fallback_species,
+        known_species_thresh=args.known_species_thresh if args.known_species_thresh is not None else yaml_thresh,
+        species_to_family_name=species_to_family_name,
     )
 
     input_path = Path(args.input)
@@ -536,7 +565,14 @@ if __name__ == "__main__":
         help="YAML config used at export (species/coarse names and leaf_classes). Official COCO models can omit this.",
     )
     parser.add_argument("--device", "-d", default="cuda", choices=["cuda", "cpu"], help="Device to run inference on")
-    parser.add_argument("--thresh", type=float, default=0.4, help="Score threshold")
+    parser.add_argument("--thresh", type=float, default=0.4, help="Box display threshold on max(species, coarse) score")
+    parser.add_argument(
+        "--known-species-thresh",
+        type=float,
+        default=None,
+        help="Display-only known-species acceptance threshold (default: yaml known_species_thresh, usually 0.5). "
+             "Tune on val. Lowering this cannot recover a species already remapped to the fallback class by the postprocessor; re-export after changing the yaml key to do that.",
+    )
     parser.add_argument("-b", "--batch-size", type=int, default=8, help="Batch size for ONNX video inference")
     parser.add_argument("--num-workers", type=int, default=4, help="Thread workers for video draw/write")
 

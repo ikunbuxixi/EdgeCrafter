@@ -33,10 +33,20 @@ class HungarianMatcher(nn.Module):
 
     __share__ = [
         "use_focal_loss",
+        "num_classes",
+        "num_coarse_classes",
+        "hierarchy_file",
+        "fallback_species",
     ]
 
     def __init__(self, weight_dict, use_focal_loss=False, alpha=0.25, gamma=2.0,
-                 mask_point_sample_ratio=None, **kwargs):
+                 mask_point_sample_ratio=None,
+                 num_classes=80,
+                 num_coarse_classes=0,
+                 hierarchy_file=None,
+                 fallback_species=None,
+                 fallback_species_ids=None,
+                 **kwargs):
         """Creates the matcher
 
         Params:
@@ -55,6 +65,16 @@ class HungarianMatcher(nn.Module):
         self.alpha = alpha
         self.gamma = gamma
         
+        self.num_classes = int(num_classes)
+        self.num_coarse_classes = int(num_coarse_classes or 0)
+        from .openset import resolve_openset_state
+        _, self.fallback_species_ids, self.openset_enabled = resolve_openset_state(
+            hierarchy_file=hierarchy_file,
+            fallback_species=fallback_species,
+            fallback_species_ids=fallback_species_ids,
+            num_coarse_classes=self.num_coarse_classes,
+        )
+
         self.mask_point_sample_ratio = mask_point_sample_ratio
         if self.mask_point_sample_ratio:
             self.cost_mask_ce = weight_dict["cost_mask_ce"]
@@ -117,6 +137,13 @@ class HungarianMatcher(nn.Module):
             cost_class = pos_cost_class - neg_cost_class
         else:
             cost_class = -out_prob[:, tgt_ids]
+
+        # Fallback / open-set targets should be assigned by box + coarse cost only.
+        if self.openset_enabled:
+            from .openset import zero_species_cost_for_fallback
+            cost_class = zero_species_cost_for_fallback(
+                cost_class, tgt_ids, self.fallback_species_ids
+            )
 
         cost_coarse = None
         if self.cost_coarse and "pred_coarse_logits" in outputs and targets and "family_labels" in targets[0]:

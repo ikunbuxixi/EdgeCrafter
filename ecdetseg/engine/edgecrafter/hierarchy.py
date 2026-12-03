@@ -65,29 +65,55 @@ def format_hierarchical_caption(
     species_score: Optional[float],
     leaf_classes: Optional[Sequence[str]] = None,
     fallback_species: Optional[Sequence[str]] = None,
+    known_species_thresh: Optional[float] = None,
+    species_agrees_with_coarse: bool = True,
 ) -> str:
     """Visualization text for a hierarchical detection.
 
     If the predicted species is listed in ``fallback_species`` (e.g. 其他),
     return only ``抽象类 分数`` (typically ``兽 0.91``), never the fallback name.
     If the coarse class is listed in ``leaf_classes`` (e.g. 人), return only
-    ``抽象类 分数``. Otherwise return ``抽象类 分数 / 物种 分数``.
+    ``抽象类 分数``. If ``known_species_thresh`` is set and the known-species
+    score is below it, or the species does not agree with the predicted coarse
+    class, return only the coarse caption. Otherwise return
+    ``抽象类 分数 / 物种 分数``.
     """
     def _fmt(score: Optional[float]) -> str:
         return f"{score:.2f}" if score is not None else "-"
 
-    leaves = set(leaf_classes or ())
-    fallbacks = set(fallback_species or ())
-    if species_name in fallbacks:
+    def _coarse_only() -> str:
         score = coarse_score if coarse_score is not None else species_score
         name = coarse_name or ""
         return f"{name} {_fmt(score)}".strip()
+
+    leaves = set(leaf_classes or ())
+    fallbacks = set(fallback_species or ())
+    if species_name in fallbacks:
+        return _coarse_only()
     if coarse_name in leaves:
-        score = coarse_score if coarse_score is not None else species_score
-        return f"{coarse_name} {_fmt(score)}"
+        return _coarse_only()
+    if not species_agrees_with_coarse:
+        return _coarse_only()
+    if known_species_thresh is not None:
+        if species_score is None or float(species_score) < float(known_species_thresh):
+            return _coarse_only()
     coarse = coarse_name or ""
     species = species_name or ""
     return f"{coarse} {_fmt(coarse_score)} / {species} {_fmt(species_score)}"
+
+
+def species_agrees_with_family_name(
+    species_name: Optional[str],
+    family_name: Optional[str],
+    species_to_family_name: Optional[Dict[str, str]] = None,
+) -> bool:
+    """Return whether a displayed species belongs to the predicted coarse name."""
+    if not species_to_family_name or not species_name or not family_name:
+        return True
+    expected = species_to_family_name.get(str(species_name))
+    if expected is None:
+        return True
+    return expected == str(family_name)
 
 
 def split_name_map(obj: Any) -> Tuple[Dict[str, str], Optional[List[str]]]:
@@ -395,6 +421,30 @@ def display_names_from_yaml_cfg(
         tuple(leaves),
         tuple(fallback),
     )
+
+
+def species_to_family_name_map_from_yaml_cfg(
+    yaml_cfg: Dict[str, Any],
+    config_path: Optional[Union[str, Path]] = None,
+) -> Dict[str, str]:
+    """Species display name -> coarse display name, or empty if no hierarchy_file."""
+    yaml_cfg = yaml_cfg or {}
+    hier_file = yaml_cfg.get("hierarchy_file")
+    if not hier_file:
+        return {}
+    hier = Hierarchy.from_file(resolve_hierarchy_path(hier_file, config_path))
+    return {
+        hier.species[i]: hier.families[hier.species_to_family[i]]
+        for i in range(len(hier.species))
+        if 0 <= hier.species_to_family[i] < len(hier.families)
+    }
+
+
+def known_species_thresh_from_yaml_cfg(yaml_cfg: Optional[Dict[str, Any]]) -> Optional[float]:
+    """Read ``known_species_thresh`` when set; otherwise ``None`` (caller may default)."""
+    if not yaml_cfg or yaml_cfg.get("known_species_thresh") is None:
+        return None
+    return float(yaml_cfg["known_species_thresh"])
 
 
 def load_hierarchy(path: Union[str, Path]) -> Hierarchy:

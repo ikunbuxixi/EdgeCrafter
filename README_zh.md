@@ -181,7 +181,7 @@ python tools/inference/torch_inf.py -c configs/ecdet/ecdet_l.yml -r ecdet_l.pth 
 
 ## 分层类别检测（物种 + 抽象类）
 
-本仓库在官方 ECDet 上增加了分层检测：每个框同时输出抽象类别（鸟 / 兽 / 人）和具体物种。人是写在 `leaf_classes` 里的叶子类别，推理时只显示「人」。物种「其他」（`fallback_species`）回退为「兽」，只显示「兽 分数」。未启用分层时与官方单标签检测一致。使用方法（含批量文件夹可视化和 ONNX / TensorRT 边缘推理）见 [HIERARCHICAL.md](./HIERARCHICAL.md)。官方 3 路（或带 masks 的 4 路）导出行为不变。
+本仓库在官方 ECDet 上增加了分层检测：每个框同时输出抽象类别（鸟 / 兽 / 人）和具体物种。人是写在 `leaf_classes` 里的叶子类别，推理时只显示「人」。物种「其他」（`fallback_species`）在训练时不再作为物种正类，只监督粗类「兽」；推理时若没有已知物种分数超过 `known_species_thresh`（默认 0.5，需在验证集上调）并与粗类一致，就只显示「兽 分数」。未启用分层或未配置 `fallback_species` 时与官方单标签检测一致。使用方法（含批量文件夹可视化和 ONNX / TensorRT 边缘推理）见 [HIERARCHICAL.md](./HIERARCHICAL.md)。官方 3 路（或带 masks 的 4 路）导出行为不变。
 
 ```bash
 cd ecdetseg

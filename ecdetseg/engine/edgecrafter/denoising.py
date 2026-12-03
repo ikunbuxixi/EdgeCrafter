@@ -14,7 +14,8 @@ def get_contrastive_denoising_training_group(targets,
                                              class_embed,
                                              num_denoising=100,
                                              label_noise_ratio=0.5,
-                                             box_noise_scale=1.0,):
+                                             box_noise_scale=1.0,
+                                             fallback_species_ids=None,):
     """cnd"""
     if num_denoising <= 0:
         return None, None, None, None
@@ -41,10 +42,18 @@ def get_contrastive_denoising_training_group(targets,
             input_query_class[i, :num_gt] = targets[i]['labels']
             input_query_bbox[i, :num_gt] = targets[i]['boxes']
             pad_gt_mask[i, :num_gt] = 1
+    # Open-set fallback GT uses the padding class embed (num_classes), not the
+    # heterogeneous fallback class embed. Track those positions so label noise
+    # cannot retarget them into a known species.
+    from .openset import remap_dn_query_classes
+    input_query_class, is_fallback = remap_dn_query_classes(
+        input_query_class, pad_gt_mask, fallback_species_ids or (), num_classes
+    )
     # each group has positive and negative queries.
     input_query_class = input_query_class.tile([1, 2 * num_group])
     input_query_bbox = input_query_bbox.tile([1, 2 * num_group, 1])
     pad_gt_mask = pad_gt_mask.tile([1, 2 * num_group])
+    is_fallback = is_fallback.tile([1, 2 * num_group])
     # positive and negative mask
     negative_gt_mask = torch.zeros([bs, max_gt_num * 2, 1], device=device)
     negative_gt_mask[:, max_gt_num:] = 1
@@ -61,7 +70,9 @@ def get_contrastive_denoising_training_group(targets,
         mask = torch.rand_like(input_query_class, dtype=torch.float) < (label_noise_ratio * 0.5)
         # randomly put a new one here
         new_label = torch.randint_like(mask, 0, num_classes, dtype=input_query_class.dtype)
-        input_query_class = torch.where(mask & pad_gt_mask, new_label, input_query_class)
+        # Do not retarget fallback / open-set GT into a random known species.
+        noise_mask = mask & pad_gt_mask & (~is_fallback)
+        input_query_class = torch.where(noise_mask, new_label, input_query_class)
 
     if box_noise_scale > 0:
         known_bbox = box_cxcywh_to_xyxy(input_query_bbox)

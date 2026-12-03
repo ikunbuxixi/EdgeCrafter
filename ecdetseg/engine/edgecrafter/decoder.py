@@ -418,7 +418,7 @@ class TransformerDecoder(nn.Module):
 
 @register()
 class ECTransformer(nn.Module):
-    __share__ = ['num_classes', 'num_coarse_classes', 'eval_spatial_size']
+    __share__ = ['num_classes', 'num_coarse_classes', 'eval_spatial_size', 'hierarchy_file', 'fallback_species']
 
     def __init__(self,
                  num_classes=80,
@@ -450,6 +450,9 @@ class ECTransformer(nn.Module):
                  share_score_head=False,
                  mask_downsample_ratio=None,
                  num_coarse_classes=0,
+                 hierarchy_file=None,
+                 fallback_species=None,
+                 fallback_species_ids=None,
                  ):
         super().__init__()
         assert len(feat_channels) <= num_levels
@@ -465,6 +468,13 @@ class ECTransformer(nn.Module):
         self.num_levels = num_levels
         self.num_classes = num_classes
         self.num_coarse_classes = int(num_coarse_classes or 0)
+        from .openset import resolve_openset_state
+        _, self.fallback_species_ids, self.openset_enabled = resolve_openset_state(
+            hierarchy_file=hierarchy_file,
+            fallback_species=fallback_species,
+            fallback_species_ids=fallback_species_ids,
+            num_coarse_classes=self.num_coarse_classes,
+        )
         self.num_queries = num_queries
         self.eps = eps
         self.num_layers = num_layers
@@ -694,7 +704,8 @@ class ECTransformer(nn.Module):
 
         # select topk queries
         enc_topk_memory, enc_topk_logits, enc_topk_anchors, enc_topk_ind = \
-            self._select_topk(memory, enc_outputs_logits, anchors, self.num_queries, return_index=True)
+            self._select_topk(memory, enc_outputs_logits, anchors, self.num_queries,
+                              return_index=True, outputs_coarse=enc_outputs_coarse)
 
         enc_topk_bbox_unact :torch.Tensor = self.enc_bbox_head(enc_topk_memory) + enc_topk_anchors
         enc_topk_coarse = None
@@ -724,9 +735,16 @@ class ECTransformer(nn.Module):
 
         return content, enc_topk_bbox_unact, enc_topk_bboxes_list, enc_topk_logits_list, enc_topk_coarse_list
 
-    def _select_topk(self, memory: torch.Tensor, outputs_logits: torch.Tensor, outputs_anchors_unact: torch.Tensor, topk: int, return_index=False):
+    def _select_topk(self, memory: torch.Tensor, outputs_logits: torch.Tensor, outputs_anchors_unact: torch.Tensor, topk: int, return_index=False, outputs_coarse: torch.Tensor = None):
         if self.query_select_method == 'default':
-            _, topk_ind = torch.topk(outputs_logits.max(-1).values, topk, dim=-1)
+            if self.openset_enabled:
+                from .openset import encoder_select_rank_scores
+                rank = encoder_select_rank_scores(
+                    outputs_logits, outputs_coarse, self.fallback_species_ids
+                )
+                _, topk_ind = torch.topk(rank, topk, dim=-1)
+            else:
+                _, topk_ind = torch.topk(outputs_logits.max(-1).values, topk, dim=-1)
 
         elif self.query_select_method == 'one2many':
             _, topk_ind = torch.topk(outputs_logits.flatten(1), topk, dim=-1)
@@ -768,6 +786,7 @@ class ECTransformer(nn.Module):
                     num_denoising=self.num_denoising,
                     label_noise_ratio=self.label_noise_ratio,
                     box_noise_scale=1.0,
+                    fallback_species_ids=self.fallback_species_ids if self.openset_enabled else None,
                     )
         else:
             denoising_logits, denoising_bbox_unact, attn_mask, dn_meta = None, None, None, None

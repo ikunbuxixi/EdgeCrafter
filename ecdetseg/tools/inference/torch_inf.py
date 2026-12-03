@@ -22,7 +22,14 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from engine.core import YAMLConfig
 from engine.data.dataset.coco_dataset import mscoco_label2name_remap80
-from engine.edgecrafter.hierarchy import display_names_from_yaml_cfg, format_hierarchical_caption
+from engine.edgecrafter.hierarchy import (
+    display_names_from_yaml_cfg,
+    format_hierarchical_caption,
+    known_species_thresh_from_yaml_cfg,
+    species_agrees_with_family_name,
+    species_to_family_name_map_from_yaml_cfg,
+)
+from engine.edgecrafter.openset import DEFAULT_KNOWN_SPECIES_THRESH
 from engine.edgecrafter.postprocessor import unpack_deploy_outputs
 from vis_paths import (
     IMAGE_EXTS,
@@ -46,6 +53,8 @@ class Result:
     family_name: str = None
     leaf_classes: tuple = ()
     fallback_species: tuple = ()
+    known_species_thresh: float = None
+    species_to_family_name: dict = None
 
 
 COCO_COLORS = [
@@ -144,6 +153,10 @@ def draw_to_numpy(image: Image.Image, results: list[Result], alpha: float = 0.5)
                 res.score,
                 res.leaf_classes,
                 fallback_species=res.fallback_species,
+                known_species_thresh=res.known_species_thresh,
+                species_agrees_with_coarse=species_agrees_with_family_name(
+                    species, family, res.species_to_family_name
+                ),
             )
         else:
             text = f"{species} {res.score:.2f}"
@@ -188,6 +201,8 @@ class ECInferencer:
         family_names=None,
         leaf_classes=None,
         fallback_species=None,
+        known_species_thresh=None,
+        species_to_family_name=None,
     ):
         self.model = model
         self.task = task
@@ -198,6 +213,8 @@ class ECInferencer:
         self.family_names = family_names or {}
         self.leaf_classes = tuple(leaf_classes or ())
         self.fallback_species = tuple(fallback_species or ())
+        self.known_species_thresh = known_species_thresh
+        self.species_to_family_name = species_to_family_name or {}
         self.transforms = self._build_transforms()
 
     def _build_transforms(self):
@@ -267,6 +284,8 @@ class ECInferencer:
                         family_name=self.family_names.get(fl) if fl is not None else None,
                         leaf_classes=self.leaf_classes,
                         fallback_species=self.fallback_species,
+                        known_species_thresh=self.known_species_thresh,
+                        species_to_family_name=self.species_to_family_name,
                     )
                 )
         else:
@@ -283,6 +302,8 @@ class ECInferencer:
                         family_name=self.family_names.get(fl) if fl is not None else None,
                         leaf_classes=self.leaf_classes,
                         fallback_species=self.fallback_species,
+                        known_species_thresh=self.known_species_thresh,
+                        species_to_family_name=self.species_to_family_name,
                     )
                 )
         return results
@@ -443,6 +464,10 @@ def build_model(config_path: str, resume_path: str, device: torch.device):
     model.eval()
 
     species_names, family_names, leaf_classes, fallback_species = _hierarchy_names(cfg.yaml_cfg, config_path)
+    species_to_family_name = species_to_family_name_map_from_yaml_cfg(cfg.yaml_cfg, config_path)
+    yaml_thresh = known_species_thresh_from_yaml_cfg(cfg.yaml_cfg)
+    if fallback_species and yaml_thresh is None:
+        yaml_thresh = DEFAULT_KNOWN_SPECIES_THRESH
     return (
         model,
         cfg.yaml_cfg["eval_spatial_size"],
@@ -451,14 +476,17 @@ def build_model(config_path: str, resume_path: str, device: torch.device):
         family_names,
         leaf_classes,
         fallback_species,
+        yaml_thresh,
+        species_to_family_name,
     )
 
 
 def main(args):
     device = torch.device(args.device)
-    model, img_size, task, species_names, family_names, leaf_classes, fallback_species = build_model(
+    model, img_size, task, species_names, family_names, leaf_classes, fallback_species, yaml_thresh, species_to_family_name = build_model(
         args.config, args.resume, device
     )
+    known_thresh = args.known_species_thresh if args.known_species_thresh is not None else yaml_thresh
 
     inferencer = ECInferencer(
         model=model,
@@ -470,6 +498,8 @@ def main(args):
         family_names=family_names,
         leaf_classes=leaf_classes,
         fallback_species=fallback_species,
+        known_species_thresh=known_thresh,
+        species_to_family_name=species_to_family_name,
     )
 
     input_path = Path(args.input)
@@ -512,7 +542,14 @@ if __name__ == "__main__":
         default="cuda:0",
         help="Device to run inference on (e.g., 'cuda:0', 'xpu:0', 'xpu' or 'cpu')",
     )
-    parser.add_argument("-t", "--thresh", type=float, default=0.4)
+    parser.add_argument("-t", "--thresh", type=float, default=0.4, help="Box display threshold on max(species, coarse) score")
+    parser.add_argument(
+        "--known-species-thresh",
+        type=float,
+        default=None,
+        help="Display-only known-species acceptance threshold (default: yaml known_species_thresh, usually 0.5). "
+             "Tune on val. Lowering this cannot recover a species already remapped to the fallback class by the postprocessor; re-export after changing the yaml key to do that.",
+    )
     parser.add_argument("--num-workers", type=int, default=4, help="Thread workers for video draw/write")
 
     main(parser.parse_args())

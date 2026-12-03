@@ -39,6 +39,13 @@ hierarchy_file: ./configs/dataset/wildlife_hierarchy.json
 leaf_classes: ['人']
 fallback_species: ['其他']
 
+# Open-set rejection: a known species name is shown only when its score is
+# >= known_species_thresh AND it agrees with the predicted coarse class.
+# Tune this on the validation set. It is independent of the box-keeping
+# display threshold (`thresh` / --thresh). Person (人) remains a leaf.
+# After changing this value, re-export ONNX so the postprocessor bakes it in.
+known_species_thresh: 0.5
+
 ECCriterion:
   weight_dict: {loss_mal: 1, loss_mal_coarse: 1, loss_consistency: 0.2, loss_bbox: 5, loss_giou: 2, loss_fgl: 0.15, loss_ddf: 1.5}
   losses: ['mal', 'mal_coarse', 'consistency', 'boxes', 'local']

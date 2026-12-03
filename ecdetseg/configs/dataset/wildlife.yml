@@ -27,6 +27,8 @@ num_coarse_classes: 3
 # num_classes if you collapse bird species into a single 鸟 category, and retrain.
 leaf_classes: ['人']
 fallback_species: ['其他']
+# Tune on val. Independent of the box display threshold (`thresh`).
+known_species_thresh: 0.5
 remap_mscoco_category: False
 
 evaluator:

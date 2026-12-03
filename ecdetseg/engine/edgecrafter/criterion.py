@@ -31,7 +31,7 @@ from .utils import bbox2distance
 
 @register()
 class ECCriterion(nn.Module):
-    __share__ = ['num_classes', 'num_coarse_classes', 'hierarchy_file']
+    __share__ = ['num_classes', 'num_coarse_classes', 'hierarchy_file', 'fallback_species']
     __inject__ = ['matcher', ]
 
     def __init__(self, \
@@ -49,6 +49,8 @@ class ECCriterion(nn.Module):
         mask_point_sample_ratio=None,
         num_coarse_classes=0,
         hierarchy_file=None,
+        fallback_species=None,
+        fallback_species_ids=None,
         ):
         super().__init__()
         self.num_classes = num_classes
@@ -67,6 +69,14 @@ class ECCriterion(nn.Module):
             self.register_buffer('species_to_family_matrix', mapping)
         else:
             self.species_to_family_matrix = None
+        from .openset import resolve_openset_state
+        _hier, self.fallback_species_ids, self.openset_enabled = resolve_openset_state(
+            hierarchy_file=hierarchy_file,
+            hierarchy=self.hierarchy,
+            fallback_species=fallback_species,
+            fallback_species_ids=fallback_species_ids,
+            num_coarse_classes=self.num_coarse_classes,
+        )
         self.matcher = matcher
         self.weight_dict = weight_dict
         self.losses = losses
@@ -138,6 +148,13 @@ class ECCriterion(nn.Module):
 
         src_logits = outputs['pred_logits']
         target_classes_o = torch.cat([t["labels"][J] for t, (_, J) in zip(targets, indices)])
+        # Open-set fallback GT (e.g. 其他): do not learn a heterogeneous positive
+        # species class. Remap to the background index so every known species is a negative.
+        if self.openset_enabled:
+            from .openset import remap_fallback_species_targets
+            target_classes_o = remap_fallback_species_targets(
+                target_classes_o, self.fallback_species_ids, self.num_classes
+            )
         target_classes = torch.full(src_logits.shape[:2], self.num_classes,
                                     dtype=torch.int64, device=src_logits.device)
         target_classes[idx] = target_classes_o
@@ -220,10 +237,21 @@ class ECCriterion(nn.Module):
         implied = (species_logits.sigmoid() @ matrix).clamp(0, 1).detach()
         src = coarse_logits[idx]
         tgt = implied[idx]
+        # Skip fallback / open-set matches: suppressed species scores would map to
+        # a near-zero coarse target and fight the coarse 兽 MAL.
+        if self.openset_enabled and src.numel() > 0:
+            from .openset import fallback_label_mask
+            matched_labels = torch.cat([t["labels"][J] for t, (_, J) in zip(targets, indices)])
+            keep = ~fallback_label_mask(matched_labels, self.fallback_species_ids)
+            src = src[keep]
+            tgt = tgt[keep]
         if src.numel() == 0:
             return {'loss_consistency': coarse_logits.new_zeros(())}
         loss = F.binary_cross_entropy_with_logits(src, tgt, reduction='none')
-        denom = num_boxes if num_boxes > 0 else 1.0
+        if self.openset_enabled:
+            denom = float(src.shape[0]) if src.shape[0] > 0 else 1.0
+        else:
+            denom = num_boxes if num_boxes > 0 else 1.0
         loss = loss.mean(1).sum() / denom
         return {'loss_consistency': loss}
 
