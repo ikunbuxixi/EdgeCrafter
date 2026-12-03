@@ -15,7 +15,32 @@ import torch
 from ..misc import dist_utils, stats
 from ..optim.lr_scheduler import FlatCosineLRScheduler
 from ._solver import BaseSolver
+
 from .ec_engine import evaluate, train_one_epoch
+
+
+def _metric_values(value):
+    """Normalize an evaluate() metric to a sequence for logging."""
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
+def _checkpoint_primary(key, value):
+    """Primary score used to update best.pth.
+
+    Only ``coco_eval_*`` list metrics qualify (species / family / known-species
+    AP). Open-set rates and counts are scalars and must not compete for the
+    checkpoint: a false-reject rate of 1.0 or a GT count would otherwise beat AP.
+    """
+    if not str(key).startswith("coco_eval_"):
+        return None
+    if isinstance(value, (list, tuple)) and len(value) > 0:
+        try:
+            return float(value[0])
+        except (TypeError, ValueError):
+            return None
+    return None
 
 
 class ECSolver(BaseSolver):
@@ -64,9 +89,12 @@ class ECSolver(BaseSolver):
                 self.device
             )
             for k in test_stats:
+                primary = _checkpoint_primary(k, test_stats[k])
+                if primary is None:
+                    continue
                 best_stat['epoch'] = self.last_epoch
-                best_stat[k] = test_stats[k][0]
-                top1 = test_stats[k][0]
+                best_stat[k] = primary
+                top1 = primary
                 print(f'best_stat: {best_stat}')
 
         best_stat_print = best_stat.copy()
@@ -127,16 +155,21 @@ class ECSolver(BaseSolver):
             )
 
             for k in test_stats:
+                values = _metric_values(test_stats[k])
                 if self.writer and dist_utils.is_main_process():
-                    for i, v in enumerate(test_stats[k]):
+                    for i, v in enumerate(values):
                         self.writer.add_scalar(f'Test/{k}_{i}'.format(k), v, epoch)
 
+                primary = _checkpoint_primary(k, test_stats[k])
+                if primary is None:
+                    continue
+
                 if k in best_stat:
-                    best_stat['epoch'] = epoch if test_stats[k][0] > best_stat[k] else best_stat['epoch']
-                    best_stat[k] = max(best_stat[k], test_stats[k][0])
+                    best_stat['epoch'] = epoch if primary > best_stat[k] else best_stat['epoch']
+                    best_stat[k] = max(best_stat[k], primary)
                 else:
                     best_stat['epoch'] = epoch
-                    best_stat[k] = test_stats[k][0]
+                    best_stat[k] = primary
 
                 if best_stat[k] > top1:
                     best_stat_print['epoch'] = epoch
