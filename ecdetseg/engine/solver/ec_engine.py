@@ -167,40 +167,24 @@ def evaluate(model: torch.nn.Module, criterion: torch.nn.Module, postprocessor, 
 
     stats = {}
     # stats = {k: meter.global_avg for k, meter in metric_logger.meters.items()}
-    if coco_evaluator.labels is not None:
-        
-        import numpy as np
+    if coco_evaluator is not None:
         from tabulate import tabulate
-        
-        res_per_type = {}
-        headers = ['class']
 
-        for iou_type in coco_evaluator.iou_types:
-            if iou_type not in coco_evaluator.coco_eval:
+        from .classwise_eval import classwise_heading, format_classwise_table, iter_classwise_sources
+
+        for title, labels, coco_eval_map in iter_classwise_sources(coco_evaluator):
+            if not labels:
                 continue
-            
-            precisions = coco_evaluator.coco_eval[iou_type].eval['precision']
-            ap = np.mean(precisions[..., 0, -1], axis=(0, 1)) * 100
-            ap_50 = np.mean(precisions[0, :, :, 0, -1], axis=0) * 100
-            
-            prefix = 'bbox' if iou_type == 'bbox' else 'segm'
-            headers.extend([f'{prefix}-AP', f'{prefix}-AP50'])
-            res_per_type[iou_type] = (ap, ap_50)
+            heading = classwise_heading(title)
+            formatted = format_classwise_table(labels, coco_eval_map, coco_evaluator.iou_types)
+            if formatted is None:
+                print(f"\n### {heading} ###")
+                print("Skipping class-wise AP table because eval['precision'] is unavailable.")
+                continue
+            headers, table_data = formatted
+            print(f"\n### {heading} ###")
+            print(tabulate(table_data, headers=headers, tablefmt='pretty'))
 
-        # Construct rows by merging metrics for each class
-        table_data = []
-        for k, name in enumerate(coco_evaluator.labels):
-            row = [name]
-            for iou_type in coco_evaluator.iou_types:
-                if iou_type in res_per_type:
-                    ap, ap_50 = res_per_type[iou_type]
-                    row.extend([f'{ap[k]:.2f}', f'{ap_50[k]:.2f}'])
-            table_data.append(row)
-
-        print(f"\n### Class-wise Evaluation Metrics ###")
-        print(tabulate(table_data, headers=headers, tablefmt='pretty'))
-        
-    
     if coco_evaluator is not None:
         if hasattr(coco_evaluator, 'stats'):
             extra = coco_evaluator.stats()

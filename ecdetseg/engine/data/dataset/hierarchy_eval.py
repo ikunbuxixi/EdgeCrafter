@@ -70,8 +70,12 @@ class HierarchicalCocoEvaluator:
         self.species_evaluator.labels = hierarchy.species
         self.family_evaluator.labels = hierarchy.families
         self.labels = labels if labels is not None else hierarchy.species
-        # Used by ec_engine class-wise table; prefer species names.
-        self.coco_eval = self.species_evaluator.coco_eval
+
+    @property
+    def coco_eval(self):
+        # Always follow the live species map. A one-time alias set in __init__
+        # went stale after cleanup() and later access to eval['precision'] KeyError'd.
+        return self.species_evaluator.coco_eval
 
     def cleanup(self):
         self.species_evaluator.cleanup()

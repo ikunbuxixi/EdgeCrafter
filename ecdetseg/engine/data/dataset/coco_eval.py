@@ -44,7 +44,9 @@ class CocoEvaluator(object):
         self.eval_imgs = {k: [] for k in iou_types}
 
     def cleanup(self):
-        self.coco_eval = {}
+        # Mutate the existing dict so holders of this map (e.g. hierarchical
+        # wrappers) keep seeing the live COCOeval objects after reset.
+        self.coco_eval.clear()
         for iou_type in self.iou_types:
             self.coco_eval[iou_type] = COCOeval(self.coco_gt, iouType=iou_type)
         self.img_ids = []
